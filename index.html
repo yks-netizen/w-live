@@ -28,6 +28,7 @@ a{color:inherit}
 #hint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);background:rgba(0,0,0,.5);padding:7px 14px;border-radius:99px;font-size:13px;white-space:nowrap;pointer-events:none;transition:opacity .3s}
 .lab{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;padding:3px 11px 3px 3px;border:0;border-radius:99px;background:rgba(18,17,13,.62);color:#fff;font-weight:700;font-size:13px;line-height:1;white-space:nowrap;will-change:transform;opacity:0;transition:opacity .2s;z-index:4;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lab.show{opacity:1}
+.lab span{max-width:52vw;overflow:hidden;text-overflow:ellipsis}
 .lab small{font-weight:500;opacity:.75;font-size:11px}
 .lab i{width:24px;height:24px;border-radius:50%;background:var(--w);color:#1d1b16;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px}
 .lab.place{background:rgba(15,107,92,.85)}
@@ -191,7 +192,8 @@ function animate(){
  requestAnimationFrame(animate);
  for(const L of labs.values()){
   if(!L.placed){L.x=L.tx;L.y=L.ty;L.placed=true}else{L.x+=(L.tx-L.x)*.3;L.y+=(L.ty-L.y)*.3}
-  L.el.style.transform="translate3d("+(L.x|0)+"px,"+(L.y|0)+"px,0) translate(-14px,-50%)";
+  const lw=L.w||(L.w=L.el.offsetWidth||0),lx=Math.max(16,Math.min(innerWidth-lw+6,L.x));
+  L.el.style.transform="translate3d("+(lx|0)+"px,"+(L.y|0)+"px,0) translate(-14px,-50%)";
  }
 }
 
@@ -230,6 +232,8 @@ function detectTick(){
  // Keep a label briefly after it's missed so it doesn't flicker
  for(const L of [...labs.values()])if(L.kind==="item"&&!used.has(L.id)&&now-L.last>800&&openLab!==L)dropLab(L);
  seen=[...new Set(names)];
+ const sc=scanLabs.filter(x=>x.el.classList.contains("show"));
+ for(const L of labs.values())if(L.kind==="item"&&L.hits>=2)L.el.classList.toggle("show",!sc.some(s=>Math.hypot(s.tx-L.tx,s.ty-L.ty)<120));
 }
 
 // ---------- Landmark label from GPS and compass, 5 times a second ----------
@@ -251,7 +255,7 @@ function pickKeep(){return placeLab&&Math.abs(wrap(bearing(lat,lon,placeLab.p.la
 function stat(){
  const el=$("stat"),parts=[];
  if(demo)parts.push("Demo · drag to turn");
- else if(ai==="on")parts.push(seen.length?"AI sees: "+seen.join(", "):"AI scanning");
+ else if(ai==="on"){const sn=scanLabs.filter(L=>L.el.classList.contains("show")).length;parts.push(looking?"Claude is looking…":sn?"Found "+sn+" things":seen.length?"AI sees: "+seen.join(", "):"AI scanning");if(!key())parts.push("hold still + add AI key for exact models")}
  else if(ai==="loading")parts.push("Loading AI…");
  else if(ai==="fail")parts.push("AI didn't load · landmarks only");
  if(!demo&&cam){if(lat==null)parts.push("waiting for GPS");else if(acc>60)parts.push("weak GPS");if(head==null)parts.push("no compass yet")}
@@ -277,6 +281,7 @@ function place(c,L){
 }
 async function openCard(L){
  const c=$("card"),n=++reqN;openLab=L;docked=false;c.classList.remove("dock");c.style.display="block";
+ if(L.kind==="scan"){itemCard(L,L.idd.name,L.idd.how,L.idd.q);place(c,L);if(!L.shop&&L.shopState!=="loading"){L.shopState="loading";redrawL(L,n);shopInfo(L,n)}return}
  if(L.kind==="item"){if(L.idd)itemCard(L,L.idd.name,L.idd.how,L.idd.q);else{itemCard(L,L.name,key()?"Finding the exact model…":"Spotted on your phone",L.name,crop(L));scanCode(L,n);identify(L,n)}place(c,L);return}
  const p=L.p;c.innerHTML='<h3>'+esc(p.t)+'</h3><div class="d">Loading…</div>';place(c,L);
  const s=await summary(p);if(n!==reqN)return;
@@ -322,8 +327,8 @@ async function shopInfo(L,n){
   const src=[];blocks.forEach(b=>{if(b.type==="text"&&b.citations)b.citations.forEach(c=>{if(okUrl(c.url)&&!src.some(s=>s.url===c.url))src.push({url:c.url,title:c.title||""})})});
   if(!src.length)blocks.forEach(b=>{if(b.type==="web_search_tool_result"&&Array.isArray(b.content))b.content.slice(0,3).forEach(r=>{if(okUrl(r.url)&&!src.some(s=>s.url===r.url))src.push({url:r.url,title:r.title||""})})});
   L.shop={prices:(Array.isArray(o.prices)?o.prices:[]).filter(p=>p&&p.store&&p.price).slice(0,3),rating:String(o.rating||""),reviews:String(o.reviews||""),summary:String(o.summary||""),src:src.slice(0,3)};
-  L.shopState="done";redrawL(L,n);
-  if(o.image&&await tryImg(o.image)){L.pimg=o.image;L.official=true;redrawL(L,n)}
+  L.shopState="done";redrawL(L,n);logPut(L);
+  if(o.image&&await tryImg(o.image)){L.pimg=o.image;L.official=true;redrawL(L,n);logPut(L)}
  }catch(e){L.shopState="fail";L.shopErr=String(e.message||e);redrawL(L,n)}
 }
 function storeLink(id){const d=String(id.dom||"").toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"");if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))return null;const nm=(id.brand||d.split(".")[0]).slice(0,14);if(d==="apple.com")return {name:nm,url:"https://www.apple.com/us/search/"+encodeURIComponent(id.q)+"?src=globalnav"};return {name:nm,url:"https://www.google.com/search?q="+encodeURIComponent(id.q+" site:"+d)}}
@@ -366,11 +371,58 @@ async function scanCode(L,n){
  itemCard(L,name||L.name+" · "+code,"Matched by barcode "+code,name||code);
 }
 
+// ---------- Log: things you've identified, with prices, kept on this phone ----------
+function logAll(){try{return JSON.parse(localStorage.getItem("w-log")||"[]")}catch(e){return []}}
+function logPut(L){try{if(!L.idd)return;const a=logAll().filter(x=>x.name.toLowerCase()!==L.idd.name.toLowerCase());a.unshift({name:L.idd.name,q:L.idd.q,brand:L.idd.brand||"",dom:L.idd.dom||"",shop:L.shop||null,pimg:L.official?L.pimg:"",lat,lon,t:Date.now()});localStorage.setItem("w-log",JSON.stringify(a.slice(0,150)))}catch(e){}}
+function logFind(n){n=String(n).toLowerCase();return logAll().find(x=>x.name.toLowerCase()===n)}
+function logNear(){return logAll().filter(x=>lat==null||x.lat==null||dist(lat,lon,x.lat,x.lon)<60)}
+
+// ---------- Scene scan: when you hold still, Claude names every product in view ----------
+const mc=document.createElement("canvas");mc.width=32;mc.height=24;const mx=mc.getContext("2d",{willReadFrequently:true});
+let prevSig=null,scanSig=null,steadyMs=0,scanning=false,looking=false,lastScan=-1e9,scanLabs=[];
+function view(v){const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh),sw=W/s,sh=H/s;return {sx:(vw-sw)/2,sy:(vh-sh)/2,sw,sh}}
+function sig(){const v=$("v");if(!v.videoWidth)return null;const r=view(v);mx.drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,32,24);const d=mx.getImageData(0,0,32,24).data,a=new Uint8Array(768);for(let i=0;i<768;i++)a[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;return a}
+function diff(a,b){if(!a||!b)return 255;let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
+function motionTick(){
+ if(!cam||demo)return;const s=sig();if(!s)return;
+ const d=diff(s,prevSig);prevSig=s;steadyMs=d<7?steadyMs+250:0;
+ const moved=diff(s,scanSig)>16;
+ for(const L of scanLabs)if(openLab!==L)L.el.classList.toggle("show",!moved);
+ if(!key()||scanning||(openLab&&docked))return;
+ if(steadyMs>=1000&&moved&&performance.now()-lastScan>4000)sceneScan(s);
+}
+async function sceneScan(s){
+ scanning=looking=true;lastScan=performance.now();stat();
+ const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,1024/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
+ const known=logNear().map(x=>x.name).slice(0,20);
+ const prompt="This is what a phone camera sees right now. List every distinct product a shopper might want to identify, up to 10, most noticeable first. Skip people, faces, what is shown on screens, and plain background like walls, cables and furniture surfaces. For each, give the most specific brand and model you can deduce from logos, text, packaging, shape and design (for example a curved monitor's stand and bezel, or a watch's case and band). "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"First describe to yourself, in words, everything you see: read out any visible text, logos, labels and model numbers, and note shapes, colors and materials. Then use that description together with the image to identify each product. Reply with JSON only: {\"scene\":\"your description\",\"items\":[{\"name\":\"brand and model\",\"brand\":\"\",\"store_domain\":\"brand's official store domain or empty\",\"query\":\"Amazon search words\",\"confidence\":\"high|medium|low\",\"note\":\"what tells you, one short sentence\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
+ try{
+  const j=await claude(key(),{model:"claude-sonnet-5-5",max_tokens:2500,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:cv.toDataURL("image/jpeg",.75).split(",")[1]}},{type:"text",text:prompt}]}]});
+  const t=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(""),m=t.match(/\{[\s\S]*\}/),o=m?JSON.parse(m[0]):{};
+  scanLabs.forEach(L=>{if(openLab!==L)dropLab(L)});scanLabs=scanLabs.filter(L=>openLab===L);
+  const W=innerWidth,H=innerHeight;
+  for(const it of (Array.isArray(o.items)?o.items:[]).slice(0,10)){
+   if(!it||!it.name||!Array.isArray(it.box)||it.box.length!==4)continue;
+   const b=it.box.map(x=>Math.max(0,Math.min(1000,Number(x)||0))),y0=Math.min(b[0],b[2]),y1=Math.max(b[0],b[2]),x0=Math.min(b[1],b[3]),x1=Math.max(b[1],b[3]);
+   const L=makeLab("scan",String(it.name).slice(0,60));labs.set(L.id,L);scanLabs.push(L);
+   L.tx=(x0+x1)/2000*W;L.ty=Math.max(60,Math.min(H-30,(y0+(y1-y0)*.35)/1000*H));
+   L.idd={name:String(it.name).slice(0,80),how:(it.confidence==="low"?"Best guess · check the listing. ":"")+String(it.note||"Spotted by Claude in your camera view"),q:String(it.query||it.name).slice(0,80),brand:String(it.brand||""),dom:String(it.store_domain||"")};
+   const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
+   if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
+   const lg=logFind(L.idd.name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true}}
+   L.el.classList.add("show");
+  }
+  const placed=[];for(const L of scanLabs.slice().sort((p,q)=>p.ty-q.ty)){const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,L.tx))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.ty)<30&&x<p.x+p.w&&p.x<x+w);g++)L.ty+=32;placed.push({x,y:L.ty,w})}
+  scanSig=s;
+ }catch(e){toast("Claude couldn't look right now: "+String(e.message||e).slice(0,60))}
+ scanning=looking=false;stat();
+}
+
 // ---------- Start ----------
 function loops(){
  requestAnimationFrame(animate);
  (function f(){requestAnimationFrame(f);detectTick()})();
- setInterval(placeTick,200);setInterval(stat,500);
+ setInterval(placeTick,200);setInterval(stat,500);setInterval(motionTick,250);
 }
 $("demo").onclick=()=>{
  demo=true;$("start").style.display="none";$("fake").style.display="block";
