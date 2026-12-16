@@ -107,6 +107,9 @@ a{color:inherit}
 .hero img.pp{padding:6px 10px}
 #card .hero.ph{background:#fff;height:84px;animation:pulse 1.4s ease-in-out infinite}
 #card.dock .hero.ph{height:110px}
+#zm{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);transform:translateX(-50%);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#ffd60a;font-weight:700;font-size:13px;z-index:3}
+.lab.lg{border-color:rgba(255,214,10,.6)}
+#v{transform-origin:50% 50%}
 .fk{border:0;background:none;color:var(--accent);font-size:11px;text-decoration:underline;padding:0}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:9;background:rgba(20,19,15,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:16px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:88vw;text-align:center}
 #toast.show{opacity:1}
@@ -227,17 +230,19 @@ function detectTick(){
  const v=$("v"),now=performance.now();
  if(!det||v.readyState<2||now-lastDet<100)return;
  lastDet=now;let res;
- try{res=det.detectForVideo(v,now)}catch(e){return}
- const vw=v.videoWidth,vh=v.videoHeight,W=innerWidth,H=innerHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
+ // zoomed in: detect on the visible part only, so small things are big enough for the detector
+ let src=v,kz=1,zx0=0,zy0=0;if(Zd>1.2&&dcv.width){const r=view(v);dctx.drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,dcv.width,dcv.height);src=dcv;kz=r.sw/dcv.width;zx0=r.sx;zy0=r.sy}
+ try{res=det.detectForVideo(src,now)}catch(e){return}
+ const vw=v.videoWidth,vh=v.videoHeight,W=innerWidth,H=innerHeight,s=Math.max(W/vw,H/vh)*Zd,ox=(W-vw*s)/2,oy=(H-vh*s)/2;
  const used=new Set(),names=[],f=Math.max(vw,vh)/2/Math.tan(32*Math.PI/180);
  for(const d of res.detections||[]){
   const c=d.categories[0];if(!c||SKIP[c.categoryName])continue;
-  const b=d.boundingBox,name=nice(c.categoryName);
+  const b0=d.boundingBox,b={originX:zx0+b0.originX*kz,originY:zy0+b0.originY*kz,width:b0.width*kz,height:b0.height*kz},name=nice(c.categoryName);
   const tx=(b.originX+b.width/2)*s+ox,ty=Math.max(60,(b.originY+Math.min(b.height*.25,40))*s+oy);
   if(tx<0||tx>W||ty>H-20)continue;
   let best=null,bd=1e9;
   for(const L of labs.values()){if(L.kind!=="item"||L.name!==name||used.has(L.id))continue;const dd=Math.hypot(L.tx-tx,L.ty-ty);if(dd<bd&&dd<Math.max(140,b.width*s)){bd=dd;best=L}}
-  if(!best){if(labs.size>=10)continue;best=makeLab("item",name);labs.set(best.id,best)}
+  if(!best){if(labs.size>=10)continue;best=makeLab("item",name);labs.set(best.id,best);fromLog(best)}
   used.add(best.id);best.tx=tx;best.ty=ty;best.box=b;best.last=now;best.hits++;
   const m=(SIZE[c.categoryName]||.5)*f/Math.max(b.width,b.height,1);best.m=best.m?best.m*.7+m*.3:m;
    best.el.classList.add("show");
@@ -247,7 +252,8 @@ function detectTick(){
  for(const L of [...labs.values()])if(L.kind==="item"&&!used.has(L.id)&&now-L.last>1200&&openLab!==L)dropLab(L);
  seen=[...new Set(names)];
  const sc=scanLabs.filter(x=>x.el.classList.contains("show"));
- for(const L of labs.values())if(L.kind==="item"&&L.hits>=2)L.el.classList.toggle("show",!sc.some(s=>Math.hypot(s.tx-L.tx,s.ty-L.ty)<120));
+ // a generic label sitting on a named one teaches the log what kind of thing that is, for instant labels next time
+ for(const L of labs.values())if(L.kind==="item"&&L.hits>=2){const nb=sc.find(s=>Math.hypot(s.tx-L.tx,s.ty-L.ty)<120);if(nb&&!L.idd&&nb.idd&&!nb.nat&&!nb.cls&&Math.hypot(nb.tx-L.tx,nb.ty-L.ty)<80){nb.cls=L.name;logPut(nb)}L.el.classList.toggle("show",!nb)}
 }
 
 // ---------- Landmark label from GPS and compass, 5 times a second ----------
@@ -295,8 +301,8 @@ function place(c,L){
 }
 async function openCard(L){
  const c=$("card"),n=++reqN;openLab=L;docked=false;c.classList.remove("dock");c.style.display="block";
- if(L.kind==="scan"){itemCard(L,L.idd.name,L.idd.how,L.idd.q);place(c,L);if(!L.shop&&L.shopState!=="loading"){shopInfo(L,n);redrawL(L,n)}else if(!L.official)photoFind(L,n);return}
- if(L.kind==="item"){if(L.idd)itemCard(L,L.idd.name,L.idd.how,L.idd.q);else{itemCard(L,L.name,key()?"Finding the exact model…":"Spotted on your phone",L.name,crop(L));scanCode(L,n);identify(L,n)}place(c,L);return}
+ if(L.kind==="scan"){if(L.nat){natureCard(L,n);return}itemCard(L,L.idd.name,L.idd.how,L.idd.q);place(c,L);if(!L.shop&&L.shopState!=="loading"){shopInfo(L,n);redrawL(L,n)}else if(!L.official)photoFind(L,n);return}
+ if(L.kind==="item"){if(L.idd){itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(!L.shop&&L.shopState!=="loading")shopInfo(L,n);else if(!L.official)photoFind(L,n)}else{itemCard(L,L.name,key()?"Finding the exact model…":"Spotted on your phone",L.name,crop(L));scanCode(L,n);identify(L,n)}place(c,L);return}
  const p=L.p;c.innerHTML='<h3>'+esc(p.t)+'</h3><div class="d">Loading…</div>';place(c,L);
  const s=await summary(p);if(n!==reqN)return;
  const d=lat!=null?dist(lat,lon,p.lat,p.lon):0,br=lat!=null?bearing(lat,lon,p.lat,p.lon):0;
@@ -320,9 +326,8 @@ function itemCard(L,title,how,q,img){
  const id=L.idd&&L.idd.name===title?L.idd:null,sh=id?L.shop:null,host=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}},plink=p=>okUrl(p.url)?p.url:"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(L.idd.q+" "+p.store),info=id?(L.shopState==="loading"?(sh&&sh.prices.length?'':'<div class="pr"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>')+'<div class="ld">'+(sh&&sh.prices.length?'Finding more prices…':'Finding prices…')+'</div>':"")+(L.shopState==="fail"?'<div class="ld">Couldn\'t get prices: '+esc(String(L.shopErr||"").slice(0,90))+'</div>':"")+(sh?(sh.prices.length?'<div class="pr">'+sh.prices.map(p=>'<a class="'+(sh.prices.length>1&&pnum(p)===Math.min(...sh.prices.map(pnum))?'best':'')+'" target="_blank" rel="noopener" href="'+esc(plink(p))+'"><span>'+esc(p.store)+'</span><b>'+esc(p.price)+'</b></a>').join("")+'</div>':"")+(sh.rating?'<div class="rt"><b>★ '+esc(sh.rating)+'</b> '+esc(sh.reviews.split(/[(;]/)[0].trim())+'</div>':"")+(sh.summary?'<p class="rv">'+esc(sh.summary)+'</p>':"")+(sh.src.length?'<div class="srcs">From the web, may have changed: '+sh.src.map(s=>'<a target="_blank" rel="noopener" href="'+esc(s.url)+'">'+esc(host(s.url))+'</a>').join(", ")+'</div>':""):""):"",
  st=id?storeLink(id):null,pic=id&&L.pimg?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
  const shops=[["Amazon","https://www.amazon.com/s?k="+u],["Google Shopping","https://www.google.com/search?tbm=shop&q="+u],["Walmart","https://www.walmart.com/search?q="+u],["Target","https://www.target.com/s?searchTerm="+u],["eBay","https://www.ebay.com/sch/i.html?_nkw="+u]];
- c.innerHTML='<button class="x" aria-label="Close">×</button>'+(id&&!L.pimg&&L.photoState==="loading"?'<div class="hero ph"></div>':pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id?'<em class="pc">'+(L.pimg?(L.official?'Official photo':'Product photo'):'Your camera')+'</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3>'+(id?info+'<div class="d more">'+esc(how)+'</div>':'<div class="d">'+esc(how)+'</div>')+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<form class="q" id="qf"><input id="qi" value="'+esc(q)+'" aria-label="Search words" autocomplete="off"><button>Search</button></form><div class="buy"><h4>Buy online</h4>'+buyRows(L,sh,st,shops,plink)+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Wrong name? Type a better one above. Prices come from the web and may have changed.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
+ c.innerHTML='<button class="x" aria-label="Close">×</button>'+(id&&!L.pimg&&L.photoState==="loading"?'<div class="hero ph"></div>':pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id?'<em class="pc">'+(L.pimg?(L.official?'Official photo':'Product photo'):'Your camera')+'</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3>'+(id?info+'<div class="d more">'+esc(how)+'</div>':'<div class="d">'+esc(how)+'</div>')+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<div class="buy"><h4>Buy online</h4>'+buyRows(L,sh,st,shops,plink)+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Prices come from the web and may have changed.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
  wire(c,shops[0][1]);
- $("qf").onsubmit=e=>{e.preventDefault();const v=$("qi").value.trim();if(v){itemCard(L,v,"Your search",v);c.classList.add("dock")}};
  const kf=$("kf");if(kf)kf.onsubmit=e=>{e.preventDefault();const v=$("ki").value.trim();if(!/^sk-/.test(v)){toast("That doesn't look like a Claude key");return}try{localStorage.setItem("w-key",v)}catch(er){memKey=v}itemCard(L,L.title,"Finding the exact model…",L.q);c.classList.add("dock");identify(L,reqN)};
  const fx=$("fx");if(fx)fx.onclick=e=>{e.stopPropagation();docked=true;c.classList.add("dock");setTimeout(()=>{const k=$("ki");if(k)k.focus()},60)};
  const fk=$("fk");if(fk)fk.onclick=e=>{e.stopPropagation();try{localStorage.removeItem("w-key")}catch(er){}memKey="";toast("AI key removed");itemCard(L,L.title,L.how,L.q);c.classList.add("dock")};
@@ -391,17 +396,17 @@ let memKey="",noFetch=false;
 function key(){try{return localStorage.getItem("w-key")||memKey}catch(e){return memKey}}
 async function identify(L,n){
  const k=key();if(!k||!L.img)return;
- const prompt="This close-up is from a phone camera; an object detector thought it shows: "+L.name+". Identify the exact product: brand and model as it is sold. Reply with JSON only: {\"name\":\"brand and model\",\"confidence\":\"high|medium|low\",\"query\":\"best Amazon search words\",\"brand\":\"brand\",\"store_domain\":\"the brand's official online store domain, e.g. apple.com, or empty\",\"wiki\":\"exact English Wikipedia article title for this product or its product line, or empty\",\"note\":\"one short sentence on what you saw that tells you\"}. If you can't tell the exact model, give the most specific name you can and set confidence to low. Never identify people.";
+ const prompt="This close-up is from a phone camera; an object detector thought it shows: "+L.name+". Identify the exact product: brand and model as it is sold. Reply with JSON only, name first: {\"name\":\"brand and model\",\"confidence\":\"high|medium|low\",\"query\":\"best Amazon search words\",\"brand\":\"brand\",\"store_domain\":\"the brand's official online store domain, e.g. apple.com, or empty\",\"note\":\"one short sentence on what you saw that tells you\"}. If you can't tell the exact model, give the most specific name you can and set confidence to low. Never identify people.";
+ // Haiku, streamed: prices and the photo start the moment the name is written, before the rest of the reply arrives
+ let started=false;
+ const go=name=>{if(started||!name)return;started=true;L.idd={name,how:"",q:name,brand:"",dom:""};L.el.querySelector("span").textContent=name.length>30?name.slice(0,28)+"…":name;L.w=0;L.shopState="loading";redrawL(L,n);shopInfo(L,n)};
  try{
-  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:400,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]})});
-  const j=await r.json();
-  if(!r.ok){if(n===reqN)itemCard(L,L.name,r.status===401?"That AI key didn't work. Open the card to change it.":"Couldn't reach the AI ("+(j.error?.message||r.status)+")",L.name);return}
-  const t=(j.content||[]).map(x=>x.text||"").join(""),o=pj(t);
-  if(!o||!o.name)throw 0;
-  L.idd={name:o.name,how:(o.confidence==="low"?"Best guess · check the listing. ":"")+(o.note||""),q:o.query||o.name,brand:o.brand||"",dom:o.store_domain||""};
-  const redraw=()=>redrawL(L,n);L.shopState="loading";redraw();shopInfo(L,n);
-  if(o.wiki)try{const w=await (await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(String(o.wiki).replace(/ /g,"_")))).json();const im=w.originalimage?.source||w.thumbnail?.source;if(im&&w.type!=="disambiguation")setPhoto(L,n,im,2,false)}catch(er){}
- }catch(e){if(n===reqN&&openLab===L)itemCard(L,L.name,"Couldn't get the exact model. Try again closer.",L.name)}
+  const res=await claudeStream(k,{model:"claude-haiku-5-5",max_tokens:300,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]},t=>{if(started)return;const m=t.match(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,/);if(m)try{go(JSON.parse('"'+m[1]+'"'))}catch(er){}});
+  const o=pj(res.text);if(!o||!o.name)throw new Error("no name in the reply");
+  go(String(o.name));
+  Object.assign(L.idd,{how:(o.confidence==="low"?"Best guess · check the listing. ":"")+(o.note||""),q:o.query||L.idd.name,brand:L.idd.brand||o.brand||"",dom:L.idd.dom||o.store_domain||""});
+  redrawL(L,n);
+ }catch(e){if(!started&&n===reqN&&openLab===L){const m=String(e.message||e);itemCard(L,L.name,/401|auth|key/i.test(m)?"That AI key didn't work. Open the card to change it.":"Couldn't get the exact model ("+m.slice(0,80)+"). Try again closer.",L.name)}}
 }
 function wire(c,url){
  c.querySelector(".x").onclick=e=>{e.stopPropagation();closeCard()};
@@ -410,7 +415,7 @@ function wire(c,url){
 function closeCard(){$("card").style.display="none";$("card").classList.remove("dock");docked=false;openLab=null;reqN++}
 $("card").onclick=e=>{e.stopPropagation();if(e.target.closest("a,button,input,form"))return;if(!docked){docked=true;$("card").classList.add("dock")}};
 $("stat").onclick=e=>{e.stopPropagation();toast(lastScene?"Claude saw: "+lastScene.slice(0,220):"Claude hasn't looked yet. Hold still or tap the screen")};
-$("stage").onclick=()=>{if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
+$("stage").onclick=()=>{if(performance.now()-pinchT<500)return;if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
 addEventListener("keydown",e=>{if(e.key==="Escape")closeCard()});
 
 // Barcode on the tapped item: exact product when one is visible
@@ -429,7 +434,7 @@ async function scanCode(L,n){
 
 // ---------- Log: things you've identified, with prices, kept on this phone ----------
 function logAll(){try{return JSON.parse(localStorage.getItem("w-log")||"[]")}catch(e){return []}}
-function logPut(L){try{if(!L.idd)return;const a=logAll().filter(x=>x.name.toLowerCase()!==L.idd.name.toLowerCase());a.unshift({name:L.idd.name,q:L.idd.q,brand:L.idd.brand||"",dom:L.idd.dom||"",shop:L.shop||null,pimg:L.official?L.pimg:"",lat,lon,t:Date.now()});localStorage.setItem("w-log",JSON.stringify(a.slice(0,150)))}catch(e){}}
+function logPut(L){try{if(!L.idd)return;const old=logFind(L.idd.name)||{},a=logAll().filter(x=>x.name.toLowerCase()!==L.idd.name.toLowerCase());a.unshift({name:L.idd.name,q:L.idd.q,brand:L.idd.brand||"",dom:L.idd.dom||"",shop:L.shopState==="done"&&L.shop?L.shop:old.shop||null,pimg:L.official?L.pimg:old.pimg||"",cls:L.cls||old.cls||"",lat,lon,t:Date.now()});localStorage.setItem("w-log",JSON.stringify(a.slice(0,150)))}catch(e){}}
 function logFind(n){n=String(n).toLowerCase();return logAll().find(x=>x.name.toLowerCase()===n)}
 function logNear(){return logAll().filter(x=>lat==null||x.lat==null||dist(lat,lon,x.lat,x.lon)<60)}
 
@@ -439,7 +444,7 @@ let gR={x:0,y:0},gT=0,gs={xx:0,xy:0,yy:0,yx:0};
 // gyroscope: degrees turned since the last check, around the phone's upright (gamma) and sideways (beta) axes
 addEventListener("devicemotion",e=>{const r=e.rotationRate;if(!r||r.beta==null)return;const now=performance.now(),dt=gT?Math.min(.1,(now-gT)/1000):0;gT=now;gR.x+=(r.gamma||0)*dt;gR.y+=(r.beta||0)*dt});
 let lastScene="",prevSig=null,steadyMs=0,scanning=false,looking=false,lastScan=-1e9,scanLabs=[],O={x:0,y:0},Oscan=null,epoch=0,lostN=0;
-function view(v){const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh),sw=W/s,sh=H/s;return {sx:(vw-sw)/2,sy:(vh-sh)/2,sw,sh}}
+function view(v){const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh)*Zd,sw=W/s,sh=H/s;return {sx:(vw-sw)/2,sy:(vh-sh)/2,sw,sh}}
 function sig(){const v=$("v");if(!v.videoWidth)return null;const r=view(v);mx.drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,32,24);const d=mx.getImageData(0,0,32,24).data,a=new Uint8Array(768);for(let i=0;i<768;i++)a[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;return a}
 function diff(a,b){if(!a||!b)return 255;let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
 // How far the picture slid between two frames: best match of the 32x24 thumbnail over small shifts
@@ -487,7 +492,7 @@ async function sceneScan(){
  const Ocap={x:O.x,y:O.y},ep=epoch;
  const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,896/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
  const known=logNear().map(x=>x.name).slice(0,20);
- const prompt="This is what a phone camera sees right now. Name every distinct product in view that a shopper might want, up to 12, most noticeable first: electronics and accessories, packaged food and drinks, books and study materials, cosmetics, household goods, including small or partly hidden ones. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents and cash. Give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design. "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"Reply with JSON only, no other text: {\"items\":[{\"name\":\"brand and model\",\"short\":\"2 or 3 word label\",\"c\":\"h|m|l\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
+ const prompt="This is what a phone camera sees right now. Name every distinct thing in view worth looking up, up to 12, the ones nearest the center first: products a shopper might want (electronics and accessories, packaged food and drinks, books and study materials, cosmetics, household goods, including small or partly hidden ones), and plants, flowers, trees and animals by species. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents and cash. Give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design. "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"Reply with JSON only, no other text: {\"items\":[{\"name\":\"brand and model, or common name (species) for a plant or animal\",\"short\":\"2 or 3 word label\",\"t\":\"p for a product, n for a plant or animal\",\"c\":\"h|m|l\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
  const W=innerWidth,H=innerHeight,seen=new Set(),placed=[];let next=0;
  const add=it=>{
   if(ep!==epoch||!it||!it.name||!Array.isArray(it.box)||it.box.length!==4||seen.size>=12)return;
@@ -496,7 +501,7 @@ async function sceneScan(){
   let L=scanLabs.find(q=>q.ep===ep&&q.idd&&q.idd.name.toLowerCase()===name.toLowerCase()&&!seen.has(q));
   if(!L){
    L=makeLab("scan",short);labs.set(L.id,L);scanLabs.push(L);L.ep=ep;
-   L.idd={name,how:it.c==="l"?"Best guess · check the listing":"Spotted by Claude in your camera view",q:name,brand:"",dom:""};
+   L.idd={name,how:it.c==="l"?"Best guess · check the listing":"Spotted by Claude in your camera view",q:name,brand:"",dom:""};L.nat=it.t==="n";
    const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
    if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
    const lg=logFind(name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true;L.prank=5}if(lg.dom)L.idd.dom=lg.dom}
@@ -506,7 +511,7 @@ async function sceneScan(){
   const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,sx))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.wy)<30&&x<p.x+p.w&&p.x<x+w);g++)L.wy+=30;placed.push({x,y:L.wy,w});
   placeScan();stat();
   // start price lookups for the first few right away, while the scan is still coming in
-  if(seen.size<=3&&!L.shop&&L.shopState!=="loading"){L.shopState="loading";shopInfo(L,-1)}
+  if(seen.size<=3&&!L.nat&&!L.shop&&L.shopState!=="loading"){L.shopState="loading";shopInfo(L,-1)}
  };
  try{
   const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:1200,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:cv.toDataURL("image/jpeg",.72).split(",")[1]}},{type:"text",text:prompt}]}]},t=>{
@@ -521,6 +526,57 @@ async function sceneScan(){
  }catch(e){const m=String(e.message||e);lastScene="Last look failed: "+m;toast("Claude couldn't look: "+m.slice(0,70))}
  scanning=looking=false;stat();
 }
+
+// ---------- Zoom: pinch, or tap the 1×/2×/3× button. Uses the camera's own zoom where the browser allows it, otherwise crops the picture ----------
+let Zd=1,Zn=1,zCaps=null,pinch=null,pinchT=0;
+const dcv=document.createElement("canvas"),dctx=dcv.getContext("2d");
+function zoomTo(z){
+ z=Math.max(1,Math.min(5,Math.round(z*10)/10));const old=Zd*Zn;if(Math.abs(z-old)<.05)return;
+ const v=$("v"),tr=v.srcObject&&v.srcObject.getVideoTracks?v.srcObject.getVideoTracks()[0]:null;
+ if(zCaps===null){try{const c=tr&&tr.getCapabilities&&tr.getCapabilities();zCaps=c&&c.zoom&&c.zoom.max>1?c.zoom:false}catch(e){zCaps=false}}
+ if(zCaps){Zn=Math.max(zCaps.min||1,Math.min(zCaps.max,z));Zd=z/Zn;tr.applyConstraints({advanced:[{zoom:Zn}]}).catch(()=>{zCaps=false;Zn=1;Zd=z;applyZ()})}else{Zn=1;Zd=z}
+ applyZ();
+ // keep pinned labels on their objects: scale their positions about the screen center
+ const r=z/old,W=innerWidth,H=innerHeight;
+ for(const L of scanLabs){const x=L.wx+O.x,y=L.wy+O.y;L.wx=W/2+(x-W/2)*r-O.x;L.wy=H/2+(y-H/2)*r-O.y}
+ gs.xy*=r;gs.yx*=r;prevSig=null;Oscan=null;placeScan();
+ $("zm").textContent=(z%1?z.toFixed(1):z)+"×";
+}
+function applyZ(){$("v").style.transform=Zd>1.01?"scale("+Zd+")":"";dcv.width=480;dcv.height=Math.round(480*innerHeight/innerWidth)}
+(function(){
+ const st=$("stage"),b=document.createElement("button");b.id="zm";b.textContent="1×";b.setAttribute("aria-label","Zoom");st.appendChild(b);
+ b.onclick=e=>{e.stopPropagation();const z=Zd*Zn;zoomTo(z<1.5?2:z<2.5?3:1)};
+ const d=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ st.addEventListener("touchstart",e=>{if(e.touches.length===2){pinch={d:d(e.touches),z:Zd*Zn}}},{passive:true});
+ st.addEventListener("touchmove",e=>{if(pinch&&e.touches.length===2){zoomTo(pinch.z*d(e.touches)/pinch.d);pinchT=performance.now()}},{passive:true});
+ st.addEventListener("touchend",e=>{if(pinch&&e.touches.length<2){pinch=null;pinchT=performance.now()}},{passive:true});
+ document.addEventListener("gesturestart",e=>e.preventDefault());
+})();
+
+// ---------- Item log: things logged here before come back the moment the detector sees their kind again ----------
+function fromLog(L){
+ const taken=n=>[...labs.values()].some(o=>o!==L&&o.idd&&o.idd.name===n&&o.el.classList.contains("show"));
+ const e=logNear().find(x=>x.cls===L.name&&!taken(x.name));if(!e)return;
+ L.idd={name:e.name,how:"Logged here before",q:e.q||e.name,brand:e.brand||"",dom:e.dom||""};L.cls=L.name;
+ if(e.shop){L.shop=e.shop;L.shopState="done"}if(e.pimg){L.pimg=e.pimg;L.official=true;L.prank=5}
+ L.el.querySelector("span").textContent=e.name.length>30?e.name.slice(0,28)+"…":e.name;L.el.classList.add("lg");L.w=0;
+}
+
+// ---------- Plants and animals: a Wikipedia card instead of prices ----------
+async function natureCard(L,n){
+ const c=$("card"),nm=L.idd.name;
+ c.innerHTML='<button class="x" aria-label="Close">×</button><div class="hero ph"></div><h3>'+esc(nm)+'</h3><div class="ld">Looking it up…</div>';wire(c,"");place(c,L);
+ const j=await getJ("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&generator=search&gsrlimit=1&prop=extracts|pageimages|info&inprop=url&exintro=1&explaintext=1&exsentences=3&piprop=thumbnail&pithumbsize=640&gsrsearch="+encodeURIComponent(nm),6000);
+ if(n!==reqN||openLab!==L)return;
+ const p=Object.values(j&&j.query&&j.query.pages||{})[0]||{},url=p.fullurl||"https://en.wikipedia.org/wiki/Special:Search?search="+encodeURIComponent(nm),pic=p.thumbnail?p.thumbnail.source:L.img;
+ c.innerHTML='<button class="x" aria-label="Close">×</button>'+(pic?'<div class="hero"><img src="'+esc(pic)+'" alt=""></div>':'')+'<h3>'+esc(nm)+'</h3>'+(p.title&&words(p.title).join(" ")!==words(nm).join(" ")?'<div class="d">Wikipedia: '+esc(p.title)+'</div>':'')+'<p>'+esc(p.extract||"No Wikipedia summary found for this name.")+'</p><div class="acts">'+act("wiki","Wikipedia",url,"pri")+act("share","Share")+'</div><div class="src more">Summary and picture from Wikipedia (CC BY-SA). A name read from a photo can be wrong.</div>';
+ wire(c,url);place(c,L);if(docked)c.classList.add("dock");
+}
+
+// ---------- New version on GitHub: reload once so the phone never keeps running an old copy ----------
+const BUILD="b14";
+async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"})).text(),m=t.match(/const BUILD="([^"]+)"/);if(m&&m[1]!==BUILD&&!openLab)location.replace(location.pathname+"?v="+m[1])}catch(e){}}
+setTimeout(checkUpdate,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
 
 // ---------- Start ----------
 function loops(){
@@ -541,7 +597,7 @@ let auto=false;try{auto=localStorage.getItem("w-cam")==="1"}catch(e){}
 $("go").onclick=async()=>{
  await askCompass();
  if(!navigator.mediaDevices?.getUserMedia){$("demo").click();toast("This browser can't open the camera");return}
- try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{})}
+ try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{})}
  catch(e){$("demo").click();toast("Camera blocked. Allow it in Safari settings.");return}
  cam=true;warm();$("start").style.display="none";try{localStorage.setItem("w-cam","1")}catch(e){}
  if("ondeviceorientationabsolute" in window)addEventListener("deviceorientationabsolute",onAbs);else addEventListener("deviceorientation",onIOS);
@@ -549,7 +605,7 @@ $("go").onclick=async()=>{
  loops();initAI();
 };
 // Opened before: go straight to the camera. iPhone needs one tap to allow the compass.
-if(auto&&navigator.mediaDevices?.getUserMedia){$("start").style.display="none";(async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{});cam=true;if("ondeviceorientationabsolute" in window)addEventListener("deviceorientationabsolute",onAbs);else{addEventListener("deviceorientation",onIOS);if(typeof DeviceOrientationEvent.requestPermission==="function"){toast("Tap once to turn on the compass");addEventListener("click",askCompass,{once:true})}}if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;acc=p.coords.accuracy},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});loops();initAI()}catch(e){$("start").style.display=""}})()}
+if(auto&&navigator.mediaDevices?.getUserMedia){$("start").style.display="none";(async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{});cam=true;warm();if("ondeviceorientationabsolute" in window)addEventListener("deviceorientationabsolute",onAbs);else{addEventListener("deviceorientation",onIOS);if(typeof DeviceOrientationEvent.requestPermission==="function"){toast("Tap once to turn on the compass");addEventListener("click",askCompass,{once:true})}}if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;acc=p.coords.accuracy},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});loops();initAI()}catch(e){$("start").style.display=""}})()}
 }
 </script>
 </body>
