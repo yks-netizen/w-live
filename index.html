@@ -355,7 +355,7 @@ async function claude(k,body){
  const msgs=body.messages;let j;
  for(let turn=0;turn<4;turn++){
   const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({...body,messages:msgs})});
-  j=await r.json();if(!r.ok)throw new Error(j.error?.message||String(r.status));
+  j=await r.json();if(!r.ok){if(body.output_config&&/effort|output_config/i.test(j.error?.message||"")){delete body.output_config;continue}throw new Error(j.error?.message||String(r.status))}
   if(j.stop_reason!=="pause_turn")break;
   msgs.push({role:"assistant",content:j.content});
  }
@@ -395,7 +395,7 @@ async function shopInfo(L,n){
  const nm=L.idd.name,sh={prices:[],rating:"",reviews:"",summary:"",src:[]},errs=[];let left=3;
  const P='"prices":[{"store":"store name only","price":"$0","url":"product page URL"}]',J=" Reply with JSON only. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
  const addP=o=>(Array.isArray(o.prices)?o.prices:[]).forEach(p=>{if(p&&p.store&&p.price&&sh.prices.length<6&&!sh.prices.some(x=>String(x.store).toLowerCase()===String(p.store).toLowerCase()))sh.prices.push({store:String(p.store).slice(0,30),price:String(p.price).slice(0,14),url:String(p.url||"")})});
- const part=(ask,f)=>claude(k,{model:"claude-haiku-5-5",max_tokens:600,tools:[{type:"web_search_20250305",name:"web_search",max_uses:1}],messages:[{role:"user",content:"Product: "+nm+". "+ask+J}]})
+ const part=(ask,f)=>claude(k,{model:"claude-haiku-5-5",max_tokens:1000,output_config:{effort:"low"},tools:[{type:"web_search_20250305",name:"web_search",max_uses:1}],messages:[{role:"user",content:"Product: "+nm+". "+ask+J}]})
   .then(j=>{const o=pj(txtOf(j));if(!o)throw new Error("no data in the reply");f(o);srcOf(j.content||[]).forEach(s=>{if(sh.src.length<3&&!sh.src.some(x=>x.url===s.url))sh.src.push(s)});if(sh.prices.length||sh.rating)L.shop=sh;if(sh.prices.length)tapT(L,"Tap to first price");redrawL(L,n)})
   .catch(e=>errs.push(String(e.message||e)))
   .finally(()=>{if(--left)return;L.shop=sh;L.shopState=(sh.prices.length||sh.rating||!errs.length)?"done":"fail";tapT(L,"Tap to all prices",sh.prices.length+" prices");L.shopErr=errs[0]||"";redrawL(L,n);logPut(L)});
@@ -413,7 +413,7 @@ async function identify(L,n){
  let started=false;
  const go=name=>{if(started||!name)return;started=true;tapT(L,"Tap to name",name);L.idd={name,how:"",q:name,brand:"",dom:""};L.el.querySelector("span").textContent=name.length>30?name.slice(0,28)+"…":name;L.w=0;L.shopState="loading";redrawL(L,n);shopInfo(L,n)};
  try{
-  const res=await claudeStream(k,{model:"claude-haiku-5-5",max_tokens:300,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]},t=>{if(started)return;const m=t.match(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,/);if(m)try{go(JSON.parse('"'+m[1]+'"'))}catch(er){}});
+  const res=await claudeStream(k,{model:"claude-haiku-5-5",max_tokens:300,thinking:{type:"disabled"},messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]},t=>{if(started)return;const m=t.match(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,/);if(m)try{go(JSON.parse('"'+m[1]+'"'))}catch(er){}});
   const o=pj(res.text);if(!o||!o.name)throw new Error("no name in the reply");
   go(String(o.name));
   Object.assign(L.idd,{how:(o.confidence==="low"?"Best guess · check the listing. ":"")+(o.note||""),q:o.query||L.idd.name,brand:L.idd.brand||o.brand||"",dom:L.idd.dom||o.store_domain||""});
@@ -483,7 +483,7 @@ function motionTick(){
 // Streamed reply: calls onText with the text so far as Claude writes it
 async function claudeStream(k,body,onText){
  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({...body,stream:true})});
- if(!r.ok){let m=String(r.status);try{const e=await r.json();m=e.error?.message||m}catch(x){}throw new Error(m)}
+ if(!r.ok){let m=String(r.status);try{const e=await r.json();m=e.error?.message||m}catch(x){}if(body.thinking&&/thinking/i.test(m)){const b2={...body};delete b2.thinking;return claudeStream(k,b2,onText)}throw new Error(m)}
  const rd=r.body.getReader(),dec=new TextDecoder();let buf="",text="",stop="";
  for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let n;
   while((n=buf.indexOf("\n"))>=0){const line=buf.slice(0,n).trim();buf=buf.slice(n+1);if(!line.startsWith("data:"))continue;let ev;try{ev=JSON.parse(line.slice(5))}catch(x){continue}
@@ -498,7 +498,7 @@ function itemsFrom(t,from){const a=t.indexOf('"items"');if(a<0)return {objs:[],n
   if(end<0)break;try{objs.push(JSON.parse(t.slice(i,end+1)))}catch(e){}p=end+1}
  return {objs,next:p}}
 // Keep the connection to Claude open so the first look and first lookup skip the handshake
-let warmT=-1e9;function warm(){const k=key();if(!k||performance.now()-warmT<240000)return;warmT=performance.now();fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:1,messages:[{role:"user",content:"hi"}]})}).catch(()=>{})}
+let warmT=-1e9;function warm(){const k=key();if(!k||performance.now()-warmT<240000)return;warmT=performance.now();fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:1,thinking:{type:"disabled"},messages:[{role:"user",content:"hi"}]})}).catch(()=>{})}
 async function sceneScan(){
  scanning=looking=true;lastScan=warmT=performance.now();stat();const tS=performance.now();
  const Ocap={x:O.x,y:O.y},ep=epoch;
@@ -528,7 +528,7 @@ async function sceneScan(){
   if(seen.size<=3&&!L.nat&&!L.shop&&L.shopState!=="loading"){L.shopState="loading";shopInfo(L,-1)}
  };
  try{
-  const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:1200,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img64}},{type:"text",text:prompt}]}]},t=>{
+  const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:1200,thinking:{type:"disabled"},messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img64}},{type:"text",text:prompt}]}]},t=>{
    if(ep!==epoch)return;const sc=t.match(/"scene"\s*:\s*"((?:[^"\\]|\\.)*)"/);if(sc)lastScene=sc[1];
    const g=itemsFrom(t,next);next=g.next;g.objs.forEach(add)});
   if(ep!==epoch){lastScan=-1e9;throw new Error("camera moved too fast to place labels; looking again")}
@@ -588,7 +588,7 @@ async function natureCard(L,n){
 }
 
 // ---------- New version on GitHub: reload once so the phone never keeps running an old copy ----------
-const BUILD="b15";
+const BUILD="b16";
 async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"})).text(),m=t.match(/const BUILD="([^"]+)"/);if(m&&m[1]!==BUILD&&!openLab)location.replace(location.pathname+"?v="+m[1])}catch(e){}}
 setTimeout(checkUpdate,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
 
