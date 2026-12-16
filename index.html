@@ -303,7 +303,7 @@ function itemCard(L,title,how,q,img){
  const fk=$("fk");if(fk)fk.onclick=e=>{e.stopPropagation();try{localStorage.removeItem("w-key")}catch(er){}memKey="";toast("AI key removed");itemCard(L,L.title,L.how,L.q);c.classList.add("dock")};
 }
 // Exact model: send the close-up to Claude, ask for brand and model
-function redrawL(L,n){if(n===reqN&&openLab===L&&L.idd){const wasDock=$("card").classList.contains("dock");itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(wasDock)$("card").classList.add("dock")}}
+function redrawL(L,n){if(openLab===L&&L.idd){const wasDock=$("card").classList.contains("dock");itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(wasDock)$("card").classList.add("dock")}}
 const okUrl=u=>typeof u==="string"&&/^https:\/\/[^\s"'<>]+$/.test(u)&&u.length<1500;
 function tryImg(u){return new Promise(ok=>{if(!okUrl(u))return ok(false);const i=new Image();const t=setTimeout(()=>ok(false),8000);i.onload=()=>{clearTimeout(t);ok(i.naturalWidth>=200)};i.onerror=()=>{clearTimeout(t);ok(false)};i.src=u})}
 function pj(t){t=String(t||"").replace(/\x60{3}(json)?/g,"");const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<a)return null;try{return JSON.parse(t.slice(a,b+1))}catch(e){}for(let i=t.indexOf("{",a+1);i>=0&&i<b;i=t.indexOf("{",i+1)){try{return JSON.parse(t.slice(i,b+1))}catch(e){}}return null}
@@ -323,9 +323,9 @@ async function shopInfo(L,n){
  const k=key();if(!k||!L.idd||L.shop)return;
  const prompt="Product: "+L.idd.name+". Using web search: (1) find its current price at up to 3 big US stores, the brand's own store first if it sells it, then Amazon, then one more, each with the product page URL; (2) find its average customer rating, the number of reviews and where, and write two short sentences on what reviewers like and dislike; (3) find the official product page on the brand's own site and fetch it to get the main product photo as a direct https image URL from the brand's site or image CDN. Reply with JSON only: {\"image\":\"\",\"prices\":[{\"store\":\"\",\"price\":\"\",\"url\":\"\"}],\"rating\":\"4.6\",\"reviews\":\"12,431 reviews on Amazon\",\"summary\":\"\"}. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
  try{
-  const ws={type:"web_search_20250305",name:"web_search",max_uses:4};let j;
-  try{j=await claude(k,{model:"claude-sonnet-5-5",max_tokens:2500,tools:[ws,{type:"web_fetch_20250910",name:"web_fetch",max_uses:2}],messages:[{role:"user",content:prompt}]})}
-  catch(e1){if(!/fetch|tool/i.test(String(e1.message)))throw e1;j=await claude(k,{model:"claude-sonnet-5-5",max_tokens:2500,tools:[ws],messages:[{role:"user",content:prompt}]})}
+  const ws={type:"web_search_20250305",name:"web_search",max_uses:2};let j;
+  try{j=await claude(k,{model:"claude-haiku-5-5",max_tokens:2000,tools:noFetch?[ws]:[ws,{type:"web_fetch_20250910",name:"web_fetch",max_uses:1}],messages:[{role:"user",content:prompt}]})}
+  catch(e1){if(noFetch||!/fetch|tool/i.test(String(e1.message)))throw e1;noFetch=true;j=await claude(k,{model:"claude-haiku-5-5",max_tokens:2000,tools:[ws],messages:[{role:"user",content:prompt}]})}
   const blocks=j.content||[],text=blocks.filter(b=>b.type==="text").map(b=>b.text).join("");
   const o=pj(text);if(!o)throw new Error("no price data in the reply");
   const src=[];blocks.forEach(b=>{if(b.type==="text"&&b.citations)b.citations.forEach(c=>{if(okUrl(c.url)&&!src.some(s=>s.url===c.url))src.push({url:c.url,title:c.title||""})})});
@@ -337,7 +337,7 @@ async function shopInfo(L,n){
  if(!L.pimg&&L.idd){const ci=await commonsImg(L.idd.q);if(ci&&await tryImg(ci)){L.pimg=ci;redrawL(L,n)}}
 }
 function storeLink(id){const d=String(id.dom||"").toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"");if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))return null;const nm=(id.brand||d.split(".")[0]).slice(0,14);if(d==="apple.com")return {name:nm,url:"https://www.apple.com/us/search/"+encodeURIComponent(id.q)+"?src=globalnav"};return {name:nm,url:"https://www.google.com/search?q="+encodeURIComponent(id.q+" site:"+d)}}
-let memKey="";
+let memKey="",noFetch=false;
 function key(){try{return localStorage.getItem("w-key")||memKey}catch(e){return memKey}}
 async function identify(L,n){
  const k=key();if(!k||!L.img)return;
@@ -425,6 +425,7 @@ async function sceneScan(s){
   }
   const placed=[];for(const L of scanLabs.slice().sort((p,q)=>p.ty-q.ty)){const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,L.tx))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.ty)<30&&x<p.x+p.w&&p.x<x+w);g++)L.ty+=32;placed.push({x,y:L.ty,w});L.bx=L.tx;L.by=L.ty}
   scanSig=s;
+  scanLabs.filter(L=>!L.shop&&L.shopState!=="loading").slice(0,3).forEach((L,i)=>{L.shopState="loading";setTimeout(()=>shopInfo(L,-1),i*400)});
  }catch(e){toast("Claude couldn't look right now: "+String(e.message||e).slice(0,60))}
  scanning=looking=false;stat();
 }
