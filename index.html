@@ -110,6 +110,18 @@ a{color:inherit}
 #zm{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);transform:translateX(-50%);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#ffd60a;font-weight:700;font-size:13px;z-index:3}
 .lab.lg{border-color:rgba(255,214,10,.6)}
 #v{transform-origin:50% 50%}
+#stat{-webkit-touch-callout:none}
+#tp{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 50px);z-index:20;background:var(--sheet);color:var(--ink);border-radius:14px;padding:12px 14px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.45);display:none;max-height:75vh;overflow:auto;-webkit-user-select:text;user-select:text}
+#tp .th{display:flex;justify-content:space-between;align-items:center;font-size:16px}
+#tp .th button{background:none;border:0;color:var(--ink);font-size:24px;line-height:1;padding:0 4px}
+#tp table{width:100%;border-collapse:collapse;margin:8px 0}
+#tp td,#tp th{text-align:left;padding:5px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#tp th{color:var(--mute);font-weight:600;font-size:11px}
+#tp td:nth-child(n+2),#tp th:nth-child(n+2){text-align:right;white-space:nowrap}
+#tp .tn{color:var(--mute);font-size:11.5px}
+#tp .seg,#tp .tb{display:flex;gap:6px;margin-top:8px}
+#tp .seg button,#tp .tb button{flex:1;padding:7px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:13px}
+#tp .seg button.on{background:var(--ink);color:var(--sheet)}
 .fk{border:0;background:none;color:var(--accent);font-size:11px;text-decoration:underline;padding:0}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:9;background:rgba(20,19,15,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:16px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:88vw;text-align:center}
 #toast.show{opacity:1}
@@ -201,7 +213,7 @@ function makeLab(kind,name){
  const el=document.createElement("button");el.className="lab"+(kind==="place"?" place":"");
  el.innerHTML='<i aria-hidden="true">W</i><span></span><small></small>';el.querySelector("span").textContent=name;el.setAttribute("aria-label",name+", open card");
  const L={id:++nid,kind,name,el,m:0,mt:"",x:innerWidth/2,y:innerHeight/2,tx:0,ty:0,hits:0,last:0,box:null,p:null,placed:false};
- el.onclick=e=>{e.stopPropagation();openCard(L)};
+ el.onclick=e=>{e.stopPropagation();const t=L.tapT=performance.now(),cached=L.kind!=="place"&&!!(L.shop&&L.shopState==="done");L.tm=cached?{"Tap to first price":1,"Tap to all prices":1}:{};if(L.pimg)L.tm["Tap to photo"]=1;openCard(L);requestAnimationFrame(()=>requestAnimationFrame(()=>tm(cached?"Tap to cached card":"Tap to card shell",performance.now()-t,L.idd?L.idd.name:L.name)))};
  $("labs").appendChild(el);return L;
 }
 function dropLab(L){L.el.remove();labs.delete(L.id);if(openLab===L&&!docked)closeCard()}
@@ -222,7 +234,7 @@ async function initAI(){
   const fs=await vis.FilesetResolver.forVisionTasks(MP+"wasm");
   const opt=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",scoreThreshold:.35,maxResults:10});
   try{det=await vis.ObjectDetector.createFromOptions(fs,opt("GPU"))}catch(e){det=await vis.ObjectDetector.createFromOptions(fs,opt("CPU"))}
-  ai="on";
+  ai="on";tm("Open to detector ready",performance.now());
  }catch(e){ai="fail";console.error(e)}
  stat();
 }
@@ -245,7 +257,7 @@ function detectTick(){
   if(!best){if(labs.size>=10)continue;best=makeLab("item",name);labs.set(best.id,best);fromLog(best)}
   used.add(best.id);best.tx=tx;best.ty=ty;best.box=b;best.last=now;best.hits++;
   const m=(SIZE[c.categoryName]||.5)*f/Math.max(b.width,b.height,1);best.m=best.m?best.m*.7+m*.3:m;
-   best.el.classList.add("show");
+   best.el.classList.add("show");tmOnce("Open to first label",performance.now(),name);
   names.push(name);
  }
  // Keep a label briefly after it's missed so it doesn't flicker
@@ -354,7 +366,7 @@ const txtOf=j=>(j&&j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join
 // Official photo: free product databases right away, then the brand's own product page once the price lookup finds it
 const words=s=>String(s).toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>1&&!/^(the|and|for|with|of|by|in|oz|ml|pack)$/.test(w));
 function fit(a,b){const x=words(a),y=new Set(words(b));return x.length?x.filter(w=>y.has(w)).length/x.length:0}
-function setPhoto(L,n,u,rank,official){if(!u||(L.prank||0)>=rank)return;L.prank=rank;L.pimg=u;L.official=official;redrawL(L,n);if(official)logPut(L)}
+function setPhoto(L,n,u,rank,official){if(!u||(L.prank||0)>=rank)return;L.prank=rank;L.pimg=u;L.official=official;tapT(L,"Tap to photo",official?"official":"other");redrawL(L,n);if(official)logPut(L)}
 async function getJ(u,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||5000);try{const r=await fetch(u,{signal:c.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
 function photoFind(L,n){
  if(L.official||L.photoBusy||!L.idd)return;L.photoBusy=true;L.photoState="loading";
@@ -384,9 +396,9 @@ async function shopInfo(L,n){
  const P='"prices":[{"store":"store name only","price":"$0","url":"product page URL"}]',J=" Reply with JSON only. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
  const addP=o=>(Array.isArray(o.prices)?o.prices:[]).forEach(p=>{if(p&&p.store&&p.price&&sh.prices.length<6&&!sh.prices.some(x=>String(x.store).toLowerCase()===String(p.store).toLowerCase()))sh.prices.push({store:String(p.store).slice(0,30),price:String(p.price).slice(0,14),url:String(p.url||"")})});
  const part=(ask,f)=>claude(k,{model:"claude-haiku-5-5",max_tokens:600,tools:[{type:"web_search_20250305",name:"web_search",max_uses:1}],messages:[{role:"user",content:"Product: "+nm+". "+ask+J}]})
-  .then(j=>{const o=pj(txtOf(j));if(!o)throw new Error("no data in the reply");f(o);srcOf(j.content||[]).forEach(s=>{if(sh.src.length<3&&!sh.src.some(x=>x.url===s.url))sh.src.push(s)});if(sh.prices.length||sh.rating)L.shop=sh;redrawL(L,n)})
+  .then(j=>{const o=pj(txtOf(j));if(!o)throw new Error("no data in the reply");f(o);srcOf(j.content||[]).forEach(s=>{if(sh.src.length<3&&!sh.src.some(x=>x.url===s.url))sh.src.push(s)});if(sh.prices.length||sh.rating)L.shop=sh;if(sh.prices.length)tapT(L,"Tap to first price");redrawL(L,n)})
   .catch(e=>errs.push(String(e.message||e)))
-  .finally(()=>{if(--left)return;L.shop=sh;L.shopState=(sh.prices.length||sh.rating||!errs.length)?"done":"fail";L.shopErr=errs[0]||"";redrawL(L,n);logPut(L)});
+  .finally(()=>{if(--left)return;L.shop=sh;L.shopState=(sh.prices.length||sh.rating||!errs.length)?"done":"fail";tapT(L,"Tap to all prices",sh.prices.length+" prices");L.shopErr=errs[0]||"";redrawL(L,n);logPut(L)});
  part("With one web search, find its current price on the brand's own online store and on Amazon. Give {"+P+',"brand":"brand name","store_domain":"the brand\'s official online store domain","page":"URL of this product\'s page on the brand\'s own site"}.',o=>{addP(o);if(o.store_domain&&L.idd&&!L.idd.dom)L.idd.dom=String(o.store_domain);if(o.brand&&L.idd&&!L.idd.brand)L.idd.brand=String(o.brand).slice(0,20);if(okUrl(o.page))brandPhoto(L,n,o.page)});
  part("With one web search, find its current price at Best Buy, Walmart and Target (eBay if none of those sell it). Give {"+P+"}.",addP);
  part('With one web search, find its average customer rating and number of ratings at one big store, and write one sentence of at most 18 words on what reviewers like and dislike. Give {"rating":"4.6","reviews":"12,431 on Amazon","summary":""}.',o=>{sh.rating=String(o.rating||"");sh.reviews=String(o.reviews||"");sh.summary=String(o.summary||"")});
@@ -399,7 +411,7 @@ async function identify(L,n){
  const prompt="This close-up is from a phone camera; an object detector thought it shows: "+L.name+". Identify the exact product: brand and model as it is sold. Reply with JSON only, name first: {\"name\":\"brand and model\",\"confidence\":\"high|medium|low\",\"query\":\"best Amazon search words\",\"brand\":\"brand\",\"store_domain\":\"the brand's official online store domain, e.g. apple.com, or empty\",\"note\":\"one short sentence on what you saw that tells you\"}. If you can't tell the exact model, give the most specific name you can and set confidence to low. Never identify people.";
  // Haiku, streamed: prices and the photo start the moment the name is written, before the rest of the reply arrives
  let started=false;
- const go=name=>{if(started||!name)return;started=true;L.idd={name,how:"",q:name,brand:"",dom:""};L.el.querySelector("span").textContent=name.length>30?name.slice(0,28)+"…":name;L.w=0;L.shopState="loading";redrawL(L,n);shopInfo(L,n)};
+ const go=name=>{if(started||!name)return;started=true;tapT(L,"Tap to name",name);L.idd={name,how:"",q:name,brand:"",dom:""};L.el.querySelector("span").textContent=name.length>30?name.slice(0,28)+"…":name;L.w=0;L.shopState="loading";redrawL(L,n);shopInfo(L,n)};
  try{
   const res=await claudeStream(k,{model:"claude-haiku-5-5",max_tokens:300,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]},t=>{if(started)return;const m=t.match(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,/);if(m)try{go(JSON.parse('"'+m[1]+'"'))}catch(er){}});
   const o=pj(res.text);if(!o||!o.name)throw new Error("no name in the reply");
@@ -414,7 +426,7 @@ function wire(c,url){
 }
 function closeCard(){$("card").style.display="none";$("card").classList.remove("dock");docked=false;openLab=null;reqN++}
 $("card").onclick=e=>{e.stopPropagation();if(e.target.closest("a,button,input,form"))return;if(!docked){docked=true;$("card").classList.add("dock")}};
-$("stat").onclick=e=>{e.stopPropagation();toast(lastScene?"Claude saw: "+lastScene.slice(0,220):"Claude hasn't looked yet. Hold still or tap the screen")};
+$("stat").onclick=e=>{e.stopPropagation();if($("stat").dataset.lp){delete $("stat").dataset.lp;return}toast(lastScene?"Claude saw: "+lastScene.slice(0,220):"Claude hasn't looked yet. Hold still or tap the screen")};
 $("stage").onclick=()=>{if(performance.now()-pinchT<500)return;if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
 addEventListener("keydown",e=>{if(e.key==="Escape")closeCard()});
 
@@ -488,9 +500,10 @@ function itemsFrom(t,from){const a=t.indexOf('"items"');if(a<0)return {objs:[],n
 // Keep the connection to Claude open so the first look and first lookup skip the handshake
 let warmT=-1e9;function warm(){const k=key();if(!k||performance.now()-warmT<240000)return;warmT=performance.now();fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:1,messages:[{role:"user",content:"hi"}]})}).catch(()=>{})}
 async function sceneScan(){
- scanning=looking=true;lastScan=warmT=performance.now();stat();
+ scanning=looking=true;lastScan=warmT=performance.now();stat();const tS=performance.now();
  const Ocap={x:O.x,y:O.y},ep=epoch;
  const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,896/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
+ const img64=cv.toDataURL("image/jpeg",.72).split(",")[1],kb=Math.round(img64.length*.75/1024);
  const known=logNear().map(x=>x.name).slice(0,20);
  const prompt="This is what a phone camera sees right now. Name every distinct thing in view worth looking up, up to 12, the ones nearest the center first: products a shopper might want (electronics and accessories, packaged food and drinks, books and study materials, cosmetics, household goods, including small or partly hidden ones), and plants, flowers, trees and animals by species. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents and cash. Give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design. "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"Reply with JSON only, no other text: {\"items\":[{\"name\":\"brand and model, or common name (species) for a plant or animal\",\"short\":\"2 or 3 word label\",\"t\":\"p for a product, n for a plant or animal\",\"c\":\"h|m|l\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
  const W=innerWidth,H=innerHeight,seen=new Set(),placed=[];let next=0;
@@ -510,18 +523,19 @@ async function sceneScan(){
   // nudge down so it doesn't sit on top of a label placed earlier in this scan
   const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,sx))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.wy)<30&&x<p.x+p.w&&p.x<x+w);g++)L.wy+=30;placed.push({x,y:L.wy,w});
   placeScan();stat();
+  if(seen.size===1)tm("Scan to first label",performance.now()-tS,kb+" KB upload");
   // start price lookups for the first few right away, while the scan is still coming in
   if(seen.size<=3&&!L.nat&&!L.shop&&L.shopState!=="loading"){L.shopState="loading";shopInfo(L,-1)}
  };
  try{
-  const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:1200,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:cv.toDataURL("image/jpeg",.72).split(",")[1]}},{type:"text",text:prompt}]}]},t=>{
+  const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:1200,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img64}},{type:"text",text:prompt}]}]},t=>{
    if(ep!==epoch)return;const sc=t.match(/"scene"\s*:\s*"((?:[^"\\]|\\.)*)"/);if(sc)lastScene=sc[1];
    const g=itemsFrom(t,next);next=g.next;g.objs.forEach(add)});
   if(ep!==epoch){lastScan=-1e9;throw new Error("camera moved too fast to place labels; looking again")}
   if(!seen.size&&res.stop==="max_tokens")throw new Error("reply was cut off");
   // keep labels for things out of this shot; drop ones that were in the shot but Claude no longer sees
   for(const L of scanLabs.slice()){if(openLab===L||seen.has(L))continue;const x=L.wx+Ocap.x,y=L.wy+Ocap.y;if(L.ep!==ep||(x>0&&x<W&&y>0&&y<H)){dropLab(L);scanLabs=scanLabs.filter(q=>q!==L)}}
-  Oscan=Ocap;placeScan();
+  Oscan=Ocap;placeScan();tm("Scan to all labels",performance.now()-tS,seen.size+" items, "+kb+" KB upload");
   if(!seen.size)toast("Claude didn't spot products here. Move closer and tap to retry");
  }catch(e){const m=String(e.message||e);lastScene="Last look failed: "+m;toast("Claude couldn't look: "+m.slice(0,70))}
  scanning=looking=false;stat();
@@ -559,7 +573,7 @@ function fromLog(L){
  const e=logNear().find(x=>x.cls===L.name&&!taken(x.name));if(!e)return;
  L.idd={name:e.name,how:"Logged here before",q:e.q||e.name,brand:e.brand||"",dom:e.dom||""};L.cls=L.name;
  if(e.shop){L.shop=e.shop;L.shopState="done"}if(e.pimg){L.pimg=e.pimg;L.official=true;L.prank=5}
- L.el.querySelector("span").textContent=e.name.length>30?e.name.slice(0,28)+"…":e.name;L.el.classList.add("lg");L.w=0;
+ L.el.querySelector("span").textContent=e.name.length>30?e.name.slice(0,28)+"…":e.name;L.el.classList.add("lg");L.w=0;tm("Instant label from log",0,e.name);
 }
 
 // ---------- Plants and animals: a Wikipedia card instead of prices ----------
@@ -574,9 +588,32 @@ async function natureCard(L,n){
 }
 
 // ---------- New version on GitHub: reload once so the phone never keeps running an old copy ----------
-const BUILD="b14";
+const BUILD="b15";
 async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"})).text(),m=t.match(/const BUILD="([^"]+)"/);if(m&&m[1]!==BUILD&&!openLab)location.replace(location.pathname+"?v="+m[1])}catch(e){}}
 setTimeout(checkUpdate,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
+
+// ---------- Timing log: each step timed on this phone; long-press the status pill to see typical and slowest times ----------
+const SID=Math.random().toString(36).slice(2,7),tmSeen={};
+function tmNet(){try{return localStorage.getItem("w-net")||"Wi-Fi"}catch(e){return "Wi-Fi"}}
+function tm(m,ms,x){try{const a=JSON.parse(localStorage.getItem("w-times")||"[]");a.push({m,ms:Math.round(ms),net:tmNet(),s:SID,t:Date.now(),x:String(x||"").slice(0,60)});localStorage.setItem("w-times",JSON.stringify(a.slice(-600)))}catch(e){}}
+function tmOnce(m,ms,x){if(!tmSeen[m]){tmSeen[m]=1;tm(m,ms,x)}}
+function tapT(L,m,x){if(L.tapT&&L.tm&&!L.tm[m]){L.tm[m]=1;tm(m,performance.now()-L.tapT,x)}}
+const TM_STEPS=["Open to camera","Open to detector ready","Open to first label","Scan to first label","Scan to all labels","Tap to card shell","Tap to cached card","Tap to name","Tap to first price","Tap to all prices","Tap to photo","Instant label from log"];
+function pct(a,p){const s=a.slice().sort((x,y)=>x-y);return s[Math.max(0,Math.ceil(p*s.length)-1)]}
+function fmt(ms){return ms<1000?ms+" ms":(ms/1000).toFixed(ms<10000?2:1)+" s"}
+function timingPanel(){
+ let p=$("tp");if(!p){p=document.createElement("div");p.id="tp";p.onclick=e=>e.stopPropagation();document.body.appendChild(p)}
+ let a=[];try{a=JSON.parse(localStorage.getItem("w-times")||"[]")}catch(e){}
+ const nw=tmNet(),ios=(navigator.userAgent.match(/OS (\d+)_(\d+)/)||[]).slice(1).join(".");
+ const rows=TM_STEPS.map(m=>{const v=a.filter(r=>r.m===m&&r.net===nw).map(r=>r.ms);if(!v.length)return "";const cnt=m==="Instant label from log";return '<tr><td>'+m+'</td><td>'+v.length+'</td><td>'+(cnt?"":fmt(pct(v,.5)))+'</td><td>'+(cnt?"":fmt(pct(v,.95)))+'</td></tr>'}).join("");
+ p.innerHTML='<div class="th"><b>Timing</b><button id="tpx" aria-label="Close">×</button></div><div class="tn">'+(ios?"iOS "+ios+" · ":"")+"screen "+screen.width+"×"+screen.height+" · "+a.length+' records</div><div class="seg">'+["Wi-Fi","Cellular"].map(x=>'<button data-net="'+x+'" class="'+(x===nw?"on":"")+'">'+x+'</button>').join("")+'</div><table><tr><th>Step</th><th>n</th><th>Median</th><th>95%</th></tr>'+(rows||'<tr><td colspan="4">Nothing timed yet on '+nw+'. Use the app, then look again.</td></tr>')+'</table><div class="tb"><button id="tpc">Copy all as CSV</button><button id="tpd">Clear</button></div><div class="tn">Kept on this phone only. Pick the network you are on before testing. 95% needs about 20 tries to mean much.</div>';
+ p.style.display="block";
+ $("tpx").onclick=()=>{p.style.display="none"};
+ p.querySelectorAll("[data-net]").forEach(b=>b.onclick=()=>{try{localStorage.setItem("w-net",b.dataset.net)}catch(e){}timingPanel()});
+ $("tpc").onclick=()=>{const csv="step,ms,network,session,time,detail\n"+a.map(r=>[r.m,r.ms,r.net,r.s,new Date(r.t).toISOString(),'"'+String(r.x).replace(/"/g,"'")+'"'].join(",")).join("\n");try{navigator.clipboard.writeText(csv).then(()=>toast("Copied "+a.length+" records"),()=>toast("Couldn't copy"))}catch(e){toast("Couldn't copy")}};
+ $("tpd").onclick=e=>{const b=e.currentTarget;if(b.dataset.ok){try{localStorage.removeItem("w-times")}catch(er){}timingPanel()}else{b.dataset.ok="1";b.textContent="Tap again to clear"}};
+}
+(function(){const s=$("stat");let lp=null;s.addEventListener("pointerdown",()=>{lp=setTimeout(()=>{lp=null;s.dataset.lp="1";timingPanel()},600)});const stop=()=>{if(lp){clearTimeout(lp);lp=null}};["pointerup","pointercancel","pointerleave"].forEach(ev=>s.addEventListener(ev,stop))})();
 
 // ---------- Start ----------
 function loops(){
@@ -605,7 +642,7 @@ $("go").onclick=async()=>{
  loops();initAI();
 };
 // Opened before: go straight to the camera. iPhone needs one tap to allow the compass.
-if(auto&&navigator.mediaDevices?.getUserMedia){$("start").style.display="none";(async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{});cam=true;warm();if("ondeviceorientationabsolute" in window)addEventListener("deviceorientationabsolute",onAbs);else{addEventListener("deviceorientation",onIOS);if(typeof DeviceOrientationEvent.requestPermission==="function"){toast("Tap once to turn on the compass");addEventListener("click",askCompass,{once:true})}}if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;acc=p.coords.accuracy},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});loops();initAI()}catch(e){$("start").style.display=""}})()}
+if(auto&&navigator.mediaDevices?.getUserMedia){$("start").style.display="none";(async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{});tm("Open to camera",performance.now());cam=true;warm();if("ondeviceorientationabsolute" in window)addEventListener("deviceorientationabsolute",onAbs);else{addEventListener("deviceorientation",onIOS);if(typeof DeviceOrientationEvent.requestPermission==="function"){toast("Tap once to turn on the compass");addEventListener("click",askCompass,{once:true})}}if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;acc=p.coords.accuracy},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});loops();initAI()}catch(e){$("start").style.display=""}})()}
 }
 </script>
 </body>
