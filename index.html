@@ -112,7 +112,30 @@ a{color:inherit}
 .lab.lg{border-color:rgba(45,212,191,.6)}
 #v{transform-origin:50% 50%}
 #lb{position:absolute;right:0;top:46%;transform:translateY(-50%);display:flex;align-items:center;gap:5px;padding:10px 10px 10px 12px;border:1px solid rgba(255,255,255,.25);border-right:0;border-radius:14px 0 0 14px;background:rgba(8,22,30,.6);color:#fff;font-weight:700;font-size:13px;z-index:3}
-#lb.hide{display:none}#lb svg{width:18px;height:18px}
+#lb.hide{display:none}
+#mebtn{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);height:42px;padding:0 12px;display:flex;align-items:center;gap:5px;border-radius:21px;border:1px solid rgba(255,255,255,.35);background:rgba(8,22,30,.55);color:#fff;font-weight:700;font-size:13px;z-index:3}
+#mebtn svg{width:16px;height:16px}
+#bub,#mh,#mex,#mbar{display:none}
+body.selfie #labs,body.selfie #lb,body.selfie #zm,body.selfie #mebtn,body.selfie #hint{display:none!important}
+body.selfie #mh{display:block;position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);color:#fff;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.6);pointer-events:none}
+body.selfie #mex{display:block;position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:20px;z-index:4}
+#bub{position:absolute;left:0;top:0;z-index:3;max-width:80vw;padding:.5em .85em;border-radius:999px;background:var(--wg);color:#fff;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:none;opacity:0;transition:opacity .2s}
+body.selfie #bub{display:block}#bub.show{opacity:1}
+body.selfie #mbar{display:flex;flex-direction:column;align-items:center;gap:12px;position:absolute;left:0;right:0;bottom:0;padding:10px 0 calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:4}
+#mbar .chips{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:0 12px;scrollbar-width:none}
+#mbar .chips button{flex:none;border:1px solid rgba(255,255,255,.4);background:rgba(8,22,30,.55);color:#fff;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+#mbar .chips button.on{background:var(--wg);border-color:transparent}
+#shut{width:66px;height:66px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25)}
+#shut:active{background:#fff}
+#mform{display:none;gap:6px;width:calc(100% - 24px)}
+#mform input{flex:1;font:inherit;font-size:16px;padding:9px 12px;border-radius:12px;border:0}
+#mform button{border:0;border-radius:12px;padding:0 14px;background:var(--wg);color:#fff;font-weight:700}
+#shot{position:fixed;inset:0;z-index:12;background:rgba(5,14,19,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
+#shot img{max-width:100%;max-height:70vh;border-radius:14px;-webkit-touch-callout:default}
+#shot .sb{display:flex;gap:8px}
+#shot .sb button,#shot .sb a{border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;border-radius:12px;padding:10px 18px;font-weight:700;font-size:15px;text-decoration:none}
+#shot .sb .pri{background:var(--wg);border-color:transparent}
+#shot p{color:#b9cad1;font-size:13px;margin:0}#lb svg{width:18px;height:18px}
 #dr{position:fixed;top:0;right:0;bottom:0;width:min(330px,88vw);z-index:8;background:var(--sheet);color:var(--ink);box-shadow:-10px 0 30px rgba(0,0,0,.4);transform:translateX(105%);transition:transform .22s ease;padding:calc(env(safe-area-inset-top,0px) + 10px) 0 calc(env(safe-area-inset-bottom,0px) + 10px);overflow:auto}
 #dr.open{transform:none}
 #dr .dh{display:flex;gap:6px;padding:0 12px 8px;align-items:center;position:sticky;top:0;background:var(--sheet);z-index:1}
@@ -253,7 +276,7 @@ async function initAI(){
  ai="loading";stat();
  try{
   const vis=await import(MP+"vision_bundle.mjs");
-  const fs=await vis.FilesetResolver.forVisionTasks(MP+"wasm");
+  const fs=await vis.FilesetResolver.forVisionTasks(MP+"wasm");VIS=vis;VFS=fs;
   const opt=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",scoreThreshold:.35,maxResults:10});
   try{det=await vis.ObjectDetector.createFromOptions(fs,opt("GPU"))}catch(e){det=await vis.ObjectDetector.createFromOptions(fs,opt("CPU"))}
   ai="on";tm("Open to detector ready",performance.now());
@@ -261,6 +284,7 @@ async function initAI(){
  stat();
 }
 function detectTick(){
+ if(selfie)return;
  const v=$("v"),now=performance.now();
  if(!det||v.readyState<2||now-lastDet<100)return;
  lastDet=now;let res;
@@ -293,6 +317,7 @@ function detectTick(){
 // ---------- Landmark label from GPS and compass, 5 times a second ----------
 let placeLab=null;
 function placeTick(){
+ if(selfie)return;
  if(lat==null||head==null)return;
  if(!loadedAt||dist(lat,lon,loadedAt.lat,loadedAt.lon)>400)loadPlaces();
  const b=pickPlace(head),W=innerWidth,H=innerHeight;
@@ -308,6 +333,7 @@ function pickKeep(){return placeLab&&Math.abs(wrap(bearing(lat,lon,placeLab.p.la
 
 function stat(){
  const el=$("stat"),parts=[];
+ if(selfie){$("st").textContent="Me · your face is found on this phone only";el.classList.add("on");$("hint").style.opacity=0;return}
  if(demo)parts.push("Demo · drag to turn");
  else if(ai==="on"){const sn=scanLabs.filter(L=>L.el.classList.contains("show")).length;parts.push(looking?"Claude is looking…":sn?"Found "+sn+" things":seen.length?"AI sees: "+seen.join(", "):"AI scanning");if(!key())parts.push("hold still + add AI key for exact models")}
  else if(ai==="loading")parts.push("Loading AI…");
@@ -318,7 +344,7 @@ function stat(){
 }
 
 // ---------- Cards ----------
-const I={heart:'<path d="M12 20s-7-4.4-9-9.3C1.7 7.3 4 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4 20 4 22.3 7.3 21 10.7 19 15.6 12 20 12 20z"/>',list:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',cart:'<path d="M3 4h2l2.5 11h11L21 7H7"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'};
+const I={me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',heart:'<path d="M12 20s-7-4.4-9-9.3C1.7 7.3 4 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4 20 4 22.3 7.3 21 10.7 19 15.6 12 20 12 20z"/>',list:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',cart:'<path d="M3 4h2l2.5 11h11L21 7H7"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'};
 const ic=n=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[n]+'</svg>';
 function toast(m){const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("show"),Math.max(2200,m.length*45))}
 function act(icon,label,href,cls){return href?'<a class="act '+(cls||"")+'" target="_blank" rel="noopener" href="'+esc(href)+'"><i>'+ic(icon)+'</i>'+label+'</a>':'<button class="act '+(cls||"")+'" data-share="1"><i>'+ic(icon)+'</i>'+label+'</button>'}
@@ -450,7 +476,7 @@ function wire(c,url){
 function closeCard(){$("card").style.display="none";$("card").classList.remove("dock");docked=false;openLab=null;reqN++}
 $("card").onclick=e=>{e.stopPropagation();if(e.target.closest("a,button,input,form"))return;if(!docked){docked=true;$("card").classList.add("dock")}};
 $("stat").onclick=e=>{e.stopPropagation();if($("stat").dataset.lp){delete $("stat").dataset.lp;return}toast(lastScene?"Claude saw: "+lastScene.slice(0,220):"Claude hasn't looked yet. Hold still or tap the screen")};
-$("stage").onclick=()=>{if($("dr").classList.contains("open")){listOpen(false);return}if(performance.now()-pinchT<500)return;if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
+$("stage").onclick=()=>{if(selfie)return;if($("dr").classList.contains("open")){listOpen(false);return}if(performance.now()-pinchT<500)return;if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
 addEventListener("keydown",e=>{if(e.key==="Escape")closeCard()});
 
 // Barcode on the tapped item: exact product when one is visible
@@ -487,7 +513,7 @@ function track(a,b){let best=1e9,bx=0,by=0;for(let dy=-6;dy<=6;dy++)for(let dx=-
 // Each Claude label keeps a fixed spot in the scene (wx, wy); O is how far the scene has slid on screen since the app started
 function placeScan(){const W=innerWidth,H=innerHeight;for(const L of scanLabs){if(openLab===L)continue;const x=L.wx+O.x,y=L.wy+O.y,on=L.ep===epoch&&x>-10&&x<W+10&&y>50&&y<H-10;L.tx=x;L.ty=y;L.el.classList.toggle("show",on)}}
 function motionTick(){
- if(!cam||demo)return;const s=sig();if(!s)return;
+ if(!cam||demo||selfie)return;const s=sig();if(!s)return;
  const W=innerWidth,H=innerHeight;
  const g={x:gR.x,y:gR.y};gR.x=0;gR.y=0;
  if(prevSig){const t=track(prevSig,s);
@@ -612,7 +638,7 @@ async function natureCard(L,n){
 }
 
 // ---------- New version on GitHub: reload once so the phone never keeps running an old copy ----------
-const BUILD="b18";
+const BUILD="b19";
 async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"})).text(),m=t.match(/const BUILD="([^"]+)"/);if(m&&m[1]!==BUILD&&!openLab)location.replace(location.pathname+"?v="+m[1])}catch(e){}}
 setTimeout(checkUpdate,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
 
@@ -653,6 +679,97 @@ function storePhotos(L,n,ps){
  }
 }
 async function tryFirst(L,n,us){for(const u of us){if(L.official)return;if(await tryImg(u,250)){setPhoto(L,n,u,4,true);return}}}
+
+// ---------- Me mode: selfie camera, your status floats above your head. The face is only located on this phone, never recognized or uploaded ----------
+let VIS=null,VFS=null,selfie=false,faceDet=null,faceBox=null,bubXY=null,meRaf=0;
+const FACE_MODEL="https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
+const ST_DEF=["Studying 📚","Open to coffee ☕","Heads down 🎧","Ask me about W 👋"];
+function stList(){try{const a=JSON.parse(localStorage.getItem("w-statuses")||"null");return Array.isArray(a)&&a.length?a:ST_DEF.slice()}catch(e){return ST_DEF.slice()}}
+function stNow(){try{return localStorage.getItem("w-status")||stList()[0]}catch(e){return stList()[0]}}
+function stSet(t,add){t=String(t).trim().slice(0,60);if(!t)return;try{localStorage.setItem("w-status",t);if(add){const a=[t].concat(stList().filter(x=>x!==t)).slice(0,8);localStorage.setItem("w-statuses",JSON.stringify(a))}}catch(e){}$("bub").textContent=t;meBar()}
+async function camTo(mode){
+ const v=$("v");if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());
+ const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:mode},width:{ideal:mode==="user"?1280:1920},height:{ideal:mode==="user"?720:1080}},audio:false});
+ v.srcObject=s;await v.play().catch(()=>{});zCaps=null;
+}
+async function meOn(){
+ if(selfie||!cam)return;closeCard();if($("dr").classList.contains("open"))listOpen(false);
+ zoomTo(1);selfie=true;document.body.classList.add("selfie");$("v").style.transform="scaleX(-1)";
+ $("bub").textContent=stNow();faceBox=null;bubXY=null;meBar();stat();
+ try{await camTo("user")}catch(e){toast("Couldn't open the front camera");meOff();return}
+ try{
+  for(let i=0;i<100&&!VIS;i++)await new Promise(r=>setTimeout(r,100));
+  if(!VIS)throw new Error("AI not loaded");
+  if(!faceDet){const opt=d=>({baseOptions:{modelAssetPath:FACE_MODEL,delegate:d},runningMode:"VIDEO",minDetectionConfidence:.5});try{faceDet=await VIS.FaceDetector.createFromOptions(VFS,opt("GPU"))}catch(e){faceDet=await VIS.FaceDetector.createFromOptions(VFS,opt("CPU"))}}
+ }catch(e){toast("Face finder didn't load: "+String(e.message||e).slice(0,60));return}
+ cancelAnimationFrame(meRaf);let last=0;
+ (function f(){if(!selfie)return;meRaf=requestAnimationFrame(f);const now=performance.now();if(now-last<33)return;last=now;meTick(now)})();
+}
+async function meOff(){
+ if(!selfie)return;selfie=false;cancelAnimationFrame(meRaf);document.body.classList.remove("selfie");$("v").style.transform="";$("bub").classList.remove("show");
+ const sh=$("shot");if(sh)sh.remove();
+ try{await camTo("environment")}catch(e){toast("Couldn't switch back to the main camera")}
+ epoch++;Oscan=null;prevSig=null;lastScan=-1e9;stat();
+}
+function meTick(now){
+ const v=$("v");if(!faceDet||v.readyState<2)return;let res;
+ try{res=faceDet.detectForVideo(v,now)}catch(e){return}
+ // the biggest face is the person holding the phone
+ const ds=(res.detections||[]).map(d=>d.boundingBox).sort((a,b)=>b.width*b.height-a.width*a.height);
+ const b=ds[0],bub=$("bub");
+ if(!b){faceBox=null;bub.classList.remove("show");$("mh").textContent="Point the camera at your face";return}
+ faceBox=b;$("mh").textContent="";
+ const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
+ const x=W-((b.originX+b.width/2)*s+ox),y=(b.originY-b.height*.45)*s+oy-6,fs=Math.max(14,Math.min(30,b.width*s*.13));
+ if(!bubXY)bubXY={x,y,fs};else{bubXY.x+=(x-bubXY.x)*.4;bubXY.y+=(y-bubXY.y)*.4;bubXY.fs+=(fs-bubXY.fs)*.3}
+ bub.style.fontSize=bubXY.fs.toFixed(1)+"px";
+ bub.style.transform="translate3d("+Math.round(Math.max(60,Math.min(W-60,bubXY.x)))+"px,"+Math.round(Math.max(70,bubXY.y))+"px,0) translate(-50%,-100%)";
+ bub.classList.add("show");
+}
+function meBar(){
+ const bar=$("mbar");if(!bar)return;const cur=stNow();
+ bar.querySelector(".chips").innerHTML=stList().map((t,i)=>'<button data-st="'+i+'" class="'+(t===cur?"on":"")+'">'+esc(t)+'</button>').join("")+'<button data-edit="1">✎ New</button>';
+ bar.querySelectorAll("[data-st]").forEach(b=>b.onclick=e=>{e.stopPropagation();stSet(stList()[+b.dataset.st])});
+ bar.querySelector("[data-edit]").onclick=e=>{e.stopPropagation();const f=$("mform");f.style.display="flex";const i=$("min");i.value="";setTimeout(()=>i.focus(),50)};
+}
+// Shutter: the picture as it looks on screen (mirrored), with the bubble drawn in
+function meShot(){
+ const v=$("v");if(!v.videoWidth)return;const r=view(v),k=Math.min(1,1600/Math.max(r.sw,r.sh)),cw=Math.round(r.sw*k),ch=Math.round(r.sh*k);
+ const cv=document.createElement("canvas");cv.width=cw;cv.height=ch;const g=cv.getContext("2d");
+ g.save();g.translate(cw,0);g.scale(-1,1);g.drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cw,ch);g.restore();
+ const b=faceBox,txt=stNow();
+ if(b){
+  const fx=cw-(b.originX+b.width/2-r.sx)*k,fy=(b.originY-b.height*.45-r.sy)*k,fs=Math.max(22,Math.min(96,b.width*k*.13));
+  g.font="600 "+fs+"px -apple-system,system-ui,sans-serif";const tw=g.measureText(txt).width,pw=fs*.8,ph=fs*.55,bw=tw+pw*2,bh=fs+ph*2;
+  let bx=Math.max(8,Math.min(cw-bw-8,fx-bw/2)),by=Math.max(8,fy-bh-fs*.5);
+  const gr=g.createLinearGradient(bx,by,bx+bw,by+bh);gr.addColorStop(0,"#2563eb");gr.addColorStop(1,"#10b981");
+  g.shadowColor="rgba(0,0,0,.35)";g.shadowBlur=fs*.6;g.fillStyle=gr;g.beginPath();
+  const rr=bh/2;g.moveTo(bx+rr,by);g.arcTo(bx+bw,by,bx+bw,by+bh,rr);g.arcTo(bx+bw,by+bh,bx,by+bh,rr);g.arcTo(bx,by+bh,bx,by,rr);g.arcTo(bx,by,bx+bw,by,rr);g.closePath();g.fill();
+  const tx=Math.max(bx+rr,Math.min(bx+bw-rr,fx));g.beginPath();g.moveTo(tx-fs*.4,by+bh-1);g.lineTo(tx,by+bh+fs*.45);g.lineTo(tx+fs*.4,by+bh-1);g.closePath();g.fill();
+  g.shadowBlur=0;g.fillStyle="#fff";g.textBaseline="middle";g.fillText(txt,bx+pw,by+bh/2+fs*.04);
+ }
+ cv.toBlob(bl=>{
+  if(!bl)return;const url=URL.createObjectURL(bl),file=new File([bl],"W status.jpg",{type:"image/jpeg"});
+  const o=document.createElement("div");o.id="shot";o.onclick=e=>e.stopPropagation();
+  const canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  o.innerHTML='<img src="'+url+'" alt="Your photo with your status"><div class="sb">'+(canShare?'<button id="shs" class="pri">Share</button>':'')+'<a id="shd" href="'+url+'" download="W status.jpg">Save</a><button id="shr">Retake</button></div><p>'+(canShare?"Share, or press and hold the picture to save it.":"Press and hold the picture to save it.")+'</p>';
+  document.body.appendChild(o);
+  $("shr").onclick=()=>{o.remove();URL.revokeObjectURL(url)};
+  if(canShare)$("shs").onclick=()=>{navigator.share({files:[file],title:"My status"}).catch(()=>{})};
+ },"image/jpeg",.92);
+}
+(function(){
+ const st=$("stage");
+ const me=document.createElement("button");me.id="mebtn";me.setAttribute("aria-label","Me: put a status above your head");me.innerHTML=ic("me")+"<span>Me</span>";st.appendChild(me);me.onclick=e=>{e.stopPropagation();meOn()};
+ const bub=document.createElement("div");bub.id="bub";st.appendChild(bub);
+ const hint=document.createElement("div");hint.id="mh";st.appendChild(hint);
+ const x=document.createElement("button");x.id="mex";x.setAttribute("aria-label","Back to the main camera");x.textContent="×";st.appendChild(x);x.onclick=e=>{e.stopPropagation();meOff()};
+ const bar=document.createElement("div");bar.id="mbar";bar.onclick=e=>e.stopPropagation();
+ bar.innerHTML='<div class="chips"></div><button id="shut" aria-label="Take picture"></button><form id="mform"><input id="min" maxlength="60" placeholder="Your status, e.g. Open to coffee ☕" autocomplete="off" aria-label="Your status"><button>Set</button></form>';
+ st.appendChild(bar);
+ $("shut").onclick=e=>{e.stopPropagation();meShot()};
+ $("mform").onsubmit=e=>{e.preventDefault();stSet($("min").value,true);$("mform").style.display="none";$("min").blur()};
+})();
 
 // ---------- Side list: everything found here, plus saved items ----------
 function savedAll(){try{return JSON.parse(localStorage.getItem("w-saved")||"[]")}catch(e){return []}}
