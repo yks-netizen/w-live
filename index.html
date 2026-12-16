@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Cdefs%3E%3ClinearGradient id=%27g%27 x1=%270%27 y1=%270%27 x2=%271%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%232563eb%27/%3E%3Cstop offset=%271%27 stop-color=%27%2310b981%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2764%27 height=%2764%27 rx=%2718%27 fill=%27url(%23g)%27/%3E%3Cpath d=%27M17 22l6.5 20L32 28l8.5 14L47 22%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%275%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://api.anthropic.com" crossorigin>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +13,7 @@
 <title>W live POC</title>
 <meta name="claude:search" content="Working proof of concept for a W camera app. The phone camera is scanned continuously by an on-device AI object detector, and each thing it recognizes gets a floating W label that opens a card naming the exact model (via Claude, with the user's own key) and shop links; landmarks you face get Wikipedia cards from GPS and compass. Resembles Google Lens or AR labels.">
 <style>
-:root{color-scheme:light dark;--sheet:light-dark(#fffefb,#25221b);--ink:light-dark(#1d1b16,#f3efe4);--mute:light-dark(#6f6a5e,#a49e8f);--line:light-dark(#e4dfd3,#383327);--tag:light-dark(#e7f2ef,#17332d);--tile:light-dark(#f1ede3,#2a261c);--accent:light-dark(#0f6b5c,#4fc4ad);--w:#ffc83d}
+:root{color-scheme:light dark;--sheet:light-dark(#fbfdfd,#162027);--ink:light-dark(#10212b,#e7f1f4);--mute:light-dark(#5b6b74,#95a8b0);--line:light-dark(#dce7eb,#2a3a42);--tag:light-dark(#e2f2f5,#12343c);--tile:light-dark(#edf4f6,#1f2d34);--accent:light-dark(#0b6f8c,#4fd1c5);--w:#14b8a6;--wg:linear-gradient(135deg,#2563eb,#10b981)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -27,11 +28,11 @@ a{color:inherit}
 #stat.on i{background:#3ddc84;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 #hint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);background:rgba(0,0,0,.5);padding:7px 14px;border-radius:99px;font-size:13px;white-space:nowrap;pointer-events:none;transition:opacity .3s}
-.lab{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;padding:2px 9px 2px 2px;border:1px solid rgba(255,255,255,.22);border-radius:99px;background:rgba(18,17,13,.42);color:#fff;font-weight:600;font-size:12px;line-height:1;white-space:nowrap;will-change:transform;opacity:0;transition:opacity .2s;z-index:4;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lab{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;padding:2px 9px 2px 2px;border:1px solid rgba(255,255,255,.22);border-radius:99px;background:rgba(8,22,30,.42);color:#fff;font-weight:600;font-size:12px;line-height:1;white-space:nowrap;will-change:transform;opacity:0;transition:opacity .2s;z-index:4;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lab.show{opacity:1}
 .lab span{max-width:52vw;overflow:hidden;text-overflow:ellipsis}
 .lab small{font-weight:500;opacity:.75;font-size:11px}
-.lab i{width:18px;height:18px;border-radius:50%;background:var(--w);color:#1d1b16;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:10.5px}
+.lab i{width:18px;height:18px;border-radius:50%;background:var(--wg);color:#fff;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:10.5px}
 .lab.place{background:rgba(15,107,92,.7)}
 .lab.place i{width:20px;height:20px;font-size:11px}
 .lab:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -49,7 +50,7 @@ a{color:inherit}
 <style>
 #card{position:absolute;z-index:6;width:214px;background:var(--sheet);color:var(--ink);border-radius:12px;border-top:3px solid var(--w);padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.45);display:none;cursor:pointer;-webkit-user-select:text;user-select:text}
 #card.dock{left:12px!important;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px)!important;width:auto;max-height:78%;overflow-y:auto;padding:14px 16px;cursor:default}
-.hero{margin:-10px -12px 8px;height:72px;overflow:hidden;border-radius:9px 9px 0 0;background:#2a261c}
+.hero{margin:-10px -12px 8px;height:72px;overflow:hidden;border-radius:9px 9px 0 0;background:#1c2b33}
 #card.dock .hero{margin:-14px -16px 10px;height:120px}
 .hero img,.hero svg{width:100%;height:100%;object-fit:cover;display:block}
 #card h3{margin:0;font:700 15px/1.2 Georgia,"Times New Roman",serif}
@@ -99,7 +100,7 @@ a{color:inherit}
 .pr i.sk{display:block;height:35px;border-top:1px solid var(--line);background:linear-gradient(var(--tile),var(--tile)) no-repeat 2px 11px/55% 13px,linear-gradient(var(--tile),var(--tile)) no-repeat right 18px top 11px/18% 13px;animation:pulse 1.4s ease-in-out infinite}
 .ld{margin-top:8px;font-size:12px;color:var(--mute);animation:pulse 1.4s ease-in-out infinite}
 .srcs{margin-top:6px;font-size:10px;color:var(--mute)}.srcs a{color:var(--accent)}
-.fx{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;padding:9px;background:var(--w);color:#1d1b16;font-weight:800;font-size:13px}
+.fx{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;padding:9px;background:var(--wg);color:#fff;font-weight:800;font-size:13px}
 .hero{position:relative}.pc{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:10px;padding:2px 7px;border-radius:99px}
 .hero img.pp{object-fit:contain;background:#fff;padding:8px}
 #card .hero:has(img.pp){background:#fff;height:84px}
@@ -107,9 +108,30 @@ a{color:inherit}
 .hero img.pp{padding:6px 10px}
 #card .hero.ph{background:#fff;height:84px;animation:pulse 1.4s ease-in-out infinite}
 #card.dock .hero.ph{height:110px}
-#zm{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);transform:translateX(-50%);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#ffd60a;font-weight:700;font-size:13px;z-index:3}
-.lab.lg{border-color:rgba(255,214,10,.6)}
+#zm{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);transform:translateX(-50%);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#5eead4;font-weight:700;font-size:13px;z-index:3}
+.lab.lg{border-color:rgba(45,212,191,.6)}
 #v{transform-origin:50% 50%}
+#lb{position:absolute;right:0;top:46%;transform:translateY(-50%);display:flex;align-items:center;gap:5px;padding:10px 10px 10px 12px;border:1px solid rgba(255,255,255,.25);border-right:0;border-radius:14px 0 0 14px;background:rgba(8,22,30,.6);color:#fff;font-weight:700;font-size:13px;z-index:3}
+#lb.hide{display:none}#lb svg{width:18px;height:18px}
+#dr{position:fixed;top:0;right:0;bottom:0;width:min(330px,88vw);z-index:8;background:var(--sheet);color:var(--ink);box-shadow:-10px 0 30px rgba(0,0,0,.4);transform:translateX(105%);transition:transform .22s ease;padding:calc(env(safe-area-inset-top,0px) + 10px) 0 calc(env(safe-area-inset-bottom,0px) + 10px);overflow:auto}
+#dr.open{transform:none}
+#dr .dh{display:flex;gap:6px;padding:0 12px 8px;align-items:center;position:sticky;top:0;background:var(--sheet);z-index:1}
+#dr .dh button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:600}
+#dr .dh button.on{background:var(--accent);border-color:var(--accent);color:var(--sheet)}
+#dr .dh .dx{margin-left:auto;border:0;font-size:24px;line-height:1;padding:0 6px}
+#dr ul{list-style:none;margin:0;padding:0}
+#dr li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line);cursor:pointer}
+#dr .th{flex:none;width:46px;height:46px;border-radius:10px;background:#fff;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line)}
+#dr .th img{width:100%;height:100%;object-fit:contain}
+#dr .th b{width:22px;height:22px;border-radius:50%;background:var(--wg);color:#fff;display:grid;place-items:center;font-size:11px}
+#dr .nm{flex:1;font-size:14px;font-weight:600;line-height:1.25}
+#dr .nm small{display:block;font-weight:500;color:var(--mute);font-size:12px;margin-top:2px}
+#dr .st{flex:none;border:0;background:none;color:var(--mute);padding:6px}
+#dr .st svg{width:20px;height:20px}
+#dr .st.on{color:var(--accent)}
+#dr .st.on svg,.act.on svg{fill:currentColor}
+#dr .de{padding:20px 14px;color:var(--mute);font-size:14px}
+.act.on i{background:var(--accent);color:var(--sheet)}
 #stat{-webkit-touch-callout:none}
 #tp{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 50px);z-index:20;background:var(--sheet);color:var(--ink);border-radius:14px;padding:12px 14px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.45);display:none;max-height:75vh;overflow:auto;-webkit-user-select:text;user-select:text}
 #tp .th{display:flex;justify-content:space-between;align-items:center;font-size:16px}
@@ -123,21 +145,21 @@ a{color:inherit}
 #tp .seg button,#tp .tb button{flex:1;padding:7px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:13px}
 #tp .seg button.on{background:var(--ink);color:var(--sheet)}
 .fk{border:0;background:none;color:var(--accent);font-size:11px;text-decoration:underline;padding:0}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:9;background:rgba(20,19,15,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:16px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:88vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:9;background:rgba(10,24,32,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:16px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:88vw;text-align:center}
 #toast.show{opacity:1}
-#start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#14130f}
+#start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#0b1a21}
 #start>div{max-width:360px}
-#start .logo{width:64px;height:64px;border-radius:50%;background:var(--w);color:#1d1b16;display:grid;place-items:center;font-weight:800;font-size:30px;margin-bottom:18px}
+#start .logo{width:64px;height:64px;display:block;margin-bottom:18px}
 #start h1{font-size:34px;line-height:1.05;margin:0 0 12px}
-#start p{color:#cfc9bb;margin:0 0 18px;font-size:16px}
+#start p{color:#b9cad1;margin:0 0 18px;font-size:16px}
 #start button{display:block;width:100%;border:0;border-radius:14px;padding:14px;min-height:48px;font-weight:700;font-size:16px;margin-top:10px}
-#go{background:var(--w);color:#1d1b16}
-#demo{background:#2a261c;color:#f3efe4}
+#go{background:var(--wg);color:#fff}
+#demo{background:#1c2b33;color:#e7f1f4}
 </style>
 <div id="card" role="dialog" aria-label="Info card"></div>
 <div id="toast" role="status"></div>
 <div id="start"><div>
-  <div class="logo" aria-hidden="true">W</div>
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="wlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#wlg)"/><circle cx="32" cy="32" r="23" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M17 22l6.5 20L32 28l8.5 14L47 22" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <h1>Point at anything. Get the story.</h1>
   <p>An AI on your phone scans the camera as you move and puts a W on things it recognizes. Tap one for details, where to buy it, or directions. People are never labeled, and the video never leaves your phone.</p>
   <button id="go">Start camera</button>
@@ -296,7 +318,7 @@ function stat(){
 }
 
 // ---------- Cards ----------
-const I={dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',cart:'<path d="M3 4h2l2.5 11h11L21 7H7"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'};
+const I={heart:'<path d="M12 20s-7-4.4-9-9.3C1.7 7.3 4 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4 20 4 22.3 7.3 21 10.7 19 15.6 12 20 12 20z"/>',list:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',cart:'<path d="M3 4h2l2.5 11h11L21 7H7"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'};
 const ic=n=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[n]+'</svg>';
 function toast(m){const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("show"),Math.max(2200,m.length*45))}
 function act(icon,label,href,cls){return href?'<a class="act '+(cls||"")+'" target="_blank" rel="noopener" href="'+esc(href)+'"><i>'+ic(icon)+'</i>'+label+'</a>':'<button class="act '+(cls||"")+'" data-share="1"><i>'+ic(icon)+'</i>'+label+'</button>'}
@@ -338,8 +360,9 @@ function itemCard(L,title,how,q,img){
  const id=L.idd&&L.idd.name===title?L.idd:null,sh=id?L.shop:null,host=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}},plink=p=>okUrl(p.url)?p.url:"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(L.idd.q+" "+p.store),info=id?(L.shopState==="loading"?(sh&&sh.prices.length?'':'<div class="pr"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>')+'<div class="ld">'+(sh&&sh.prices.length?'Finding more prices…':'Finding prices…')+'</div>':"")+(L.shopState==="fail"?'<div class="ld">Couldn\'t get prices: '+esc(String(L.shopErr||"").slice(0,90))+'</div>':"")+(sh?(sh.prices.length?'<div class="pr">'+sh.prices.map(p=>'<a class="'+(sh.prices.length>1&&pnum(p)===Math.min(...sh.prices.map(pnum))?'best':'')+'" target="_blank" rel="noopener" href="'+esc(plink(p))+'"><span>'+esc(p.store)+'</span><b>'+esc(p.price)+'</b></a>').join("")+'</div>':"")+(sh.rating?'<div class="rt"><b>★ '+esc(sh.rating)+'</b> '+esc(sh.reviews.split(/[(;]/)[0].trim())+'</div>':"")+(sh.summary?'<p class="rv">'+esc(sh.summary)+'</p>':"")+(sh.src.length?'<div class="srcs">From the web, may have changed: '+sh.src.map(s=>'<a target="_blank" rel="noopener" href="'+esc(s.url)+'">'+esc(host(s.url))+'</a>').join(", ")+'</div>':""):""):"",
  st=id?storeLink(id):null,pic=id?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
  const shops=[["Amazon","https://www.amazon.com/s?k="+u],["Google Shopping","https://www.google.com/search?tbm=shop&q="+u],["Walmart","https://www.walmart.com/search?q="+u],["Target","https://www.target.com/s?searchTerm="+u],["eBay","https://www.ebay.com/sch/i.html?_nkw="+u]];
- c.innerHTML='<button class="x" aria-label="Close">×</button>'+(id&&!L.pimg&&L.photoState==="loading"?'<div class="hero ph"></div>':pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id?'<em class="pc">'+(L.pimg?(L.official?'Official photo':'Product photo'):'Your camera')+'</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3>'+(id?info+'<div class="d more">'+esc(how)+'</div>':'<div class="d">'+esc(how)+'</div>')+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<div class="buy"><h4>Buy online</h4>'+buyRows(L,sh,st,shops,plink)+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Prices come from the web and may have changed.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
+ c.innerHTML='<button class="x" aria-label="Close">×</button>'+(id&&!L.pimg&&L.photoState==="loading"?'<div class="hero ph"></div>':pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id?'<em class="pc">'+(L.pimg?(L.official?'Official photo':'Product photo'):'Your camera')+'</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3>'+(id?info+'<div class="d more">'+esc(how)+'</div>':'<div class="d">'+esc(how)+'</div>')+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(id?'<button class="act'+(isSaved(id.name)?" on":"")+'" data-save="1"><i>'+ic("heart")+'</i>'+(isSaved(id.name)?"Saved":"Save")+'</button>':(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near)))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<div class="buy"><h4>Buy online</h4>'+buyRows(L,sh,st,shops,plink)+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Prices come from the web and may have changed.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
  wire(c,shops[0][1]);
+ const svb=c.querySelector("[data-save]");if(svb)svb.onclick=e=>{e.stopPropagation();toggleSave(L)};
  const kf=$("kf");if(kf)kf.onsubmit=e=>{e.preventDefault();const v=$("ki").value.trim();if(!/^sk-/.test(v)){toast("That doesn't look like a Claude key");return}try{localStorage.setItem("w-key",v)}catch(er){memKey=v}itemCard(L,L.title,"Finding the exact model…",L.q);c.classList.add("dock");identify(L,reqN)};
  const fx=$("fx");if(fx)fx.onclick=e=>{e.stopPropagation();docked=true;c.classList.add("dock");setTimeout(()=>{const k=$("ki");if(k)k.focus()},60)};
  const fk=$("fk");if(fk)fk.onclick=e=>{e.stopPropagation();try{localStorage.removeItem("w-key")}catch(er){}memKey="";toast("AI key removed");itemCard(L,L.title,L.how,L.q);c.classList.add("dock")};
@@ -427,7 +450,7 @@ function wire(c,url){
 function closeCard(){$("card").style.display="none";$("card").classList.remove("dock");docked=false;openLab=null;reqN++}
 $("card").onclick=e=>{e.stopPropagation();if(e.target.closest("a,button,input,form"))return;if(!docked){docked=true;$("card").classList.add("dock")}};
 $("stat").onclick=e=>{e.stopPropagation();if($("stat").dataset.lp){delete $("stat").dataset.lp;return}toast(lastScene?"Claude saw: "+lastScene.slice(0,220):"Claude hasn't looked yet. Hold still or tap the screen")};
-$("stage").onclick=()=>{if(performance.now()-pinchT<500)return;if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
+$("stage").onclick=()=>{if($("dr").classList.contains("open")){listOpen(false);return}if(performance.now()-pinchT<500)return;if(openLab){closeCard();return}if(!cam||demo)return;if(!key()){toast("Tap any W, then Find the exact model, to add your AI key");return}if(scanning)return;const s=sig();if(s){toast("Looking…");sceneScan(s)}};
 addEventListener("keydown",e=>{if(e.key==="Escape")closeCard()});
 
 // Barcode on the tapped item: exact product when one is visible
@@ -589,7 +612,7 @@ async function natureCard(L,n){
 }
 
 // ---------- New version on GitHub: reload once so the phone never keeps running an old copy ----------
-const BUILD="b17";
+const BUILD="b18";
 async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"})).text(),m=t.match(/const BUILD="([^"]+)"/);if(m&&m[1]!==BUILD&&!openLab)location.replace(location.pathname+"?v="+m[1])}catch(e){}}
 setTimeout(checkUpdate,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
 
@@ -630,6 +653,39 @@ function storePhotos(L,n,ps){
  }
 }
 async function tryFirst(L,n,us){for(const u of us){if(L.official)return;if(await tryImg(u,250)){setPhoto(L,n,u,4,true);return}}}
+
+// ---------- Side list: everything found here, plus saved items ----------
+function savedAll(){try{return JSON.parse(localStorage.getItem("w-saved")||"[]")}catch(e){return []}}
+function isSaved(n){n=String(n).toLowerCase();return savedAll().some(x=>x.name.toLowerCase()===n)}
+function toggleSave(L){
+ const id=L.idd;if(!id)return;let a=savedAll();const n=id.name.toLowerCase();
+ if(a.some(x=>x.name.toLowerCase()===n)){a=a.filter(x=>x.name.toLowerCase()!==n);toast("Removed from Saved")}
+ else{a.unshift({name:id.name,q:id.q,brand:id.brand||"",dom:id.dom||"",shop:L.shopState==="done"?L.shop:null,pimg:L.official?L.pimg:"",t:Date.now()});toast("Saved · open the list on the right to see it")}
+ try{localStorage.setItem("w-saved",JSON.stringify(a.slice(0,200)))}catch(e){}
+ if(openLab===L&&L.idd)redrawL(L,reqN);drawList(true);
+}
+function low(sh){const ps=sh&&sh.prices||[];return ps.length?ps.reduce((a,b)=>pnum(b)<pnum(a)?b:a):null}
+function foundNow(){const out=[],seen=new Set();for(const L of [...scanLabs,...labs.values()]){if(!L.idd)continue;const k=L.idd.name.toLowerCase();if(seen.has(k))continue;seen.add(k);out.push(L)}return out.sort((a,b)=>(b.el.classList.contains("show")?1:0)-(a.el.classList.contains("show")?1:0))}
+function fakeLab(x){const lg=logFind(x.name)||{},sh=lg.shop||x.shop,pi=lg.pimg||x.pimg;return {id:-1,kind:"scan",name:x.name,idd:{name:x.name,how:"Saved item",q:x.q||x.name,brand:x.brand||"",dom:x.dom||lg.dom||""},shop:sh||null,shopState:sh?"done":"",pimg:pi||"",official:!!pi,prank:pi?5:0,checked:1,el:document.createElement("button"),x:innerWidth/2,y:120,tx:innerWidth/2,ty:120}}
+let drTab="here",drT=null,drHtml="",drItems=[];
+function drawList(force){
+ const d=$("dr");if(!d||!d.classList.contains("open"))return;
+ const here=foundNow(),sv=savedAll();
+ drItems=drTab==="here"?here.map(L=>({L,name:L.idd.name,shop:L.shop,pimg:L.pimg||"",nat:L.nat,busy:L.shopBusy||L.verifying})):sv.map(x=>{const lg=logFind(x.name)||{};return {s:x,name:x.name,shop:lg.shop||x.shop,pimg:lg.pimg||x.pimg}});
+ const row=(o,i)=>{const p=low(o.shop),s=isSaved(o.name);return '<li data-i="'+i+'"><span class="th">'+(o.pimg?'<img src="'+esc(o.pimg)+'" alt="">':'<b>W</b>')+'</span><span class="nm">'+esc(o.name)+'<small>'+(o.nat?"Plant or animal":p?esc(p.price)+" at "+esc(p.store):o.busy?"Finding prices…":o.shop?"No price found":"Tap for prices")+'</small></span>'+(o.nat?'':'<button class="st'+(s?" on":"")+'" data-sv="'+i+'" aria-label="'+(s?"Remove from Saved":"Save")+'">'+ic("heart")+'</button>')+'</li>'};
+ const h='<div class="dh"><button data-tab="here" class="'+(drTab==="here"?"on":"")+'">Here ('+here.length+')</button><button data-tab="saved" class="'+(drTab==="saved"?"on":"")+'">Saved ('+sv.length+')</button><button class="dx" aria-label="Close list">×</button></div>'+(drItems.length?'<ul>'+drItems.map(row).join("")+'</ul>':'<p class="de">'+(drTab==="here"?"Nothing found yet. Point the camera at things.":"Nothing saved yet. Tap Save on a card, or the heart in this list.")+'</p>');
+ if(h===drHtml&&!force)return;drHtml=h;d.innerHTML=h;
+ d.querySelectorAll("[data-tab]").forEach(b=>b.onclick=e=>{e.stopPropagation();drTab=b.dataset.tab;drawList(true)});
+ d.querySelector(".dx").onclick=e=>{e.stopPropagation();listOpen(false)};
+ d.querySelectorAll("[data-sv]").forEach(b=>b.onclick=e=>{e.stopPropagation();const o=drItems[+b.dataset.sv];toggleSave(o.L||fakeLab(o.s))});
+ d.querySelectorAll("li").forEach(li=>li.onclick=()=>{const o=drItems[+li.dataset.i];const L=o.L||fakeLab(o.s);listOpen(false);openCard(L);docked=true;$("card").classList.add("dock")});
+}
+function listOpen(on){const d=$("dr");d.classList.toggle("open",on);$("lb").classList.toggle("hide",on);clearInterval(drT);if(on){if(openLab)closeCard();drawList(true);drT=setInterval(drawList,1000)}}
+(function(){
+ const lb=document.createElement("button");lb.id="lb";lb.setAttribute("aria-label","Found and saved items");lb.innerHTML=ic("list")+'<span id="lbn"></span>';$("stage").appendChild(lb);lb.onclick=e=>{e.stopPropagation();listOpen(true)};
+ const d=document.createElement("div");d.id="dr";d.onclick=e=>e.stopPropagation();document.body.appendChild(d);
+ setInterval(()=>{const n=foundNow().length;$("lbn").textContent=n?n:""},1000);
+})();
 
 // ---------- Timing log: each step timed on this phone; long-press the status pill to see typical and slowest times ----------
 const SID=Math.random().toString(36).slice(2,7),tmSeen={};
