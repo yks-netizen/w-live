@@ -81,9 +81,17 @@ a{color:inherit}
 .keyb form{display:flex;gap:6px;margin-top:8px}
 .keyb input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);color:var(--ink)}
 .keyb button{border:0;border-radius:10px;padding:0 14px;background:var(--accent);color:var(--sheet);font-weight:700;min-height:40px}
+.pr{display:flex;gap:6px;margin-top:8px}
+.pr a{flex:1;min-width:0;background:var(--tile);border-radius:10px;padding:6px 8px;text-decoration:none;font-size:11px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr b{display:block;font-size:16px;color:var(--ink)}
+.rt{margin-top:8px;font-size:12px;color:var(--mute)}.rt b{color:#b7791f;font-size:14px}
+#card p.rv{font-size:13px}
+.ld{margin-top:8px;font-size:12px;color:var(--mute);animation:pulse 1.4s ease-in-out infinite}
+.srcs{margin-top:6px;font-size:10px;color:var(--mute)}.srcs a{color:var(--accent)}
 .fx{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;padding:9px;background:var(--w);color:#1d1b16;font-weight:800;font-size:13px}
 .hero{position:relative}.pc{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:10px;padding:2px 7px;border-radius:99px}
 .hero img.pp{object-fit:contain;background:#fff;padding:8px}
+#card .hero:has(img.pp){background:#fff}
 .fk{border:0;background:none;color:var(--accent);font-size:11px;text-decoration:underline;padding:0}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:9;background:rgba(20,19,15,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:99px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
@@ -279,9 +287,10 @@ async function openCard(L){
 }
 function itemCard(L,title,how,q,img){
  const c=$("card"),u=encodeURIComponent(q);L.q=q;L.title=title;L.how=how;if(img)L.img=img;
- const id=L.idd&&L.idd.name===title?L.idd:null,st=id?storeLink(id):null,pic=id&&L.pimg?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
+ const id=L.idd&&L.idd.name===title?L.idd:null,sh=id?L.shop:null,host=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}},plink=p=>okUrl(p.url)?p.url:"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(L.idd.q+" "+p.store),info=id?(L.shopState==="loading"?'<div class="ld">Getting prices and reviews…</div>':"")+(L.shopState==="fail"?'<div class="ld">Couldn\'t get prices right now.</div>':"")+(sh?(sh.prices.length?'<div class="pr">'+sh.prices.map(p=>'<a target="_blank" rel="noopener" href="'+esc(plink(p))+'"><b>'+esc(p.price)+'</b>'+esc(p.store)+'</a>').join("")+'</div>':"")+(sh.rating?'<div class="rt"><b>★ '+esc(sh.rating)+'</b> '+esc(sh.reviews)+'</div>':"")+(sh.summary?'<p class="rv">'+esc(sh.summary)+'</p>':"")+(sh.src.length?'<div class="srcs">From the web, may have changed: '+sh.src.map(s=>'<a target="_blank" rel="noopener" href="'+esc(s.url)+'">'+esc(host(s.url))+'</a>').join(", ")+'</div>':""):""):"",
+ st=id?storeLink(id):null,pic=id&&L.pimg?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
  const shops=[["Amazon","https://www.amazon.com/s?k="+u],["Google Shopping","https://www.google.com/search?tbm=shop&q="+u],["Walmart","https://www.walmart.com/search?q="+u],["Target","https://www.target.com/s?searchTerm="+u],["eBay","https://www.ebay.com/sch/i.html?_nkw="+u]];
- c.innerHTML='<button class="x" aria-label="Close">×</button>'+(pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id&&L.pimg?'<em class="pc">Product photo</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3><div class="d">'+esc(how)+'</div>'+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<form class="q" id="qf"><input id="qi" value="'+esc(q)+'" aria-label="Search words" autocomplete="off"><button>Search</button></form><div class="buy"><h4>Buy online</h4>'+(st?'<a target="_blank" rel="noopener" href="'+esc(st.url)+'">'+esc(st.name)+' store<span>Official ›</span></a>':'')+shops.map(x=>'<a target="_blank" rel="noopener" href="'+x[1]+'">'+x[0]+'<span>Search ›</span></a>').join("")+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Wrong name? Type a better one above. Links open each shop\'s search.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
+ c.innerHTML='<button class="x" aria-label="Close">×</button>'+(pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id&&L.pimg?'<em class="pc">'+(L.official?'Official photo':'Product photo')+'</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3>'+(id?info+'<div class="d more">'+esc(how)+'</div>':'<div class="d">'+esc(how)+'</div>')+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<form class="q" id="qf"><input id="qi" value="'+esc(q)+'" aria-label="Search words" autocomplete="off"><button>Search</button></form><div class="buy"><h4>Buy online</h4>'+(st?'<a target="_blank" rel="noopener" href="'+esc(st.url)+'">'+esc(st.name)+' store<span>Official ›</span></a>':'')+shops.map(x=>'<a target="_blank" rel="noopener" href="'+x[1]+'">'+x[0]+'<span>Search ›</span></a>').join("")+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Wrong name? Type a better one above. Links open each shop\'s search.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
  wire(c,shops[0][1]);
  $("qf").onsubmit=e=>{e.preventDefault();const v=$("qi").value.trim();if(v){itemCard(L,v,"Your search",v);c.classList.add("dock")}};
  const kf=$("kf");if(kf)kf.onsubmit=e=>{e.preventDefault();const v=$("ki").value.trim();if(!/^sk-/.test(v)){toast("That doesn't look like a Claude key");return}try{localStorage.setItem("w-key",v)}catch(er){memKey=v}itemCard(L,L.title,"Finding the exact model…",L.q);c.classList.add("dock");identify(L,reqN)};
@@ -289,6 +298,34 @@ function itemCard(L,title,how,q,img){
  const fk=$("fk");if(fk)fk.onclick=e=>{e.stopPropagation();try{localStorage.removeItem("w-key")}catch(er){}memKey="";toast("AI key removed");itemCard(L,L.title,L.how,L.q);c.classList.add("dock")};
 }
 // Exact model: send the close-up to Claude, ask for brand and model
+function redrawL(L,n){if(n===reqN&&openLab===L&&L.idd){const wasDock=$("card").classList.contains("dock");itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(wasDock)$("card").classList.add("dock")}}
+const okUrl=u=>typeof u==="string"&&/^https:\/\/[^\s"'<>]+$/.test(u)&&u.length<1500;
+function tryImg(u){return new Promise(ok=>{if(!okUrl(u))return ok(false);const i=new Image();const t=setTimeout(()=>ok(false),8000);i.onload=()=>{clearTimeout(t);ok(i.naturalWidth>=200)};i.onerror=()=>{clearTimeout(t);ok(false)};i.src=u})}
+async function claude(k,body){
+ const msgs=body.messages;let j;
+ for(let turn=0;turn<4;turn++){
+  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({...body,messages:msgs})});
+  j=await r.json();if(!r.ok)throw new Error(j.error?.message||String(r.status));
+  if(j.stop_reason!=="pause_turn")break;
+  msgs.push({role:"assistant",content:j.content});
+ }
+ return j;
+}
+// Prices, reviews and the official photo, found by Claude's web search
+async function shopInfo(L,n){
+ const k=key();if(!k||!L.idd||L.shop)return;
+ const prompt="Product: "+L.idd.name+". Using web search: (1) find its current price at up to 3 big US stores, the brand's own store first if it sells it, then Amazon, then one more, each with the product page URL; (2) find its average customer rating, the number of reviews and where, and write two short sentences on what reviewers like and dislike; (3) find the official product page on the brand's own site and fetch it to get the main product photo as a direct https image URL from the brand's site or image CDN. Reply with JSON only: {\"image\":\"\",\"prices\":[{\"store\":\"\",\"price\":\"\",\"url\":\"\"}],\"rating\":\"4.6\",\"reviews\":\"12,431 reviews on Amazon\",\"summary\":\"\"}. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
+ try{
+  const j=await claude(k,{model:"claude-sonnet-5-5",max_tokens:2000,tools:[{type:"web_search_20250305",name:"web_search",max_uses:4},{type:"web_fetch_20250910",name:"web_fetch",max_uses:2}],messages:[{role:"user",content:prompt}]});
+  const blocks=j.content||[],text=blocks.filter(b=>b.type==="text").map(b=>b.text).join(""),m=text.match(/\{[\s\S]*\}/);
+  const o=m?JSON.parse(m[0]):{};
+  const src=[];blocks.forEach(b=>{if(b.type==="text"&&b.citations)b.citations.forEach(c=>{if(okUrl(c.url)&&!src.some(s=>s.url===c.url))src.push({url:c.url,title:c.title||""})})});
+  if(!src.length)blocks.forEach(b=>{if(b.type==="web_search_tool_result"&&Array.isArray(b.content))b.content.slice(0,3).forEach(r=>{if(okUrl(r.url)&&!src.some(s=>s.url===r.url))src.push({url:r.url,title:r.title||""})})});
+  L.shop={prices:(Array.isArray(o.prices)?o.prices:[]).filter(p=>p&&p.store&&p.price).slice(0,3),rating:String(o.rating||""),reviews:String(o.reviews||""),summary:String(o.summary||""),src:src.slice(0,3)};
+  L.shopState="done";redrawL(L,n);
+  if(o.image&&await tryImg(o.image)){L.pimg=o.image;L.official=true;redrawL(L,n)}
+ }catch(e){L.shopState="fail";L.shopErr=String(e.message||e);redrawL(L,n)}
+}
 function storeLink(id){const d=String(id.dom||"").toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"");if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))return null;const nm=(id.brand||d.split(".")[0]).slice(0,14);if(d==="apple.com")return {name:nm,url:"https://www.apple.com/us/search/"+encodeURIComponent(id.q)+"?src=globalnav"};return {name:nm,url:"https://www.google.com/search?q="+encodeURIComponent(id.q+" site:"+d)}}
 let memKey="";
 function key(){try{return localStorage.getItem("w-key")||memKey}catch(e){return memKey}}
@@ -302,8 +339,8 @@ async function identify(L,n){
   const t=(j.content||[]).map(x=>x.text||"").join(""),m=t.match(/\{[\s\S]*\}/),o=m?JSON.parse(m[0]):null;
   if(!o||!o.name)throw 0;
   L.idd={name:o.name,how:(o.confidence==="low"?"Best guess · check the listing. ":"")+(o.note||""),q:o.query||o.name,brand:o.brand||"",dom:o.store_domain||""};
-  const redraw=()=>{if(n===reqN&&openLab===L){const wasDock=$("card").classList.contains("dock");itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(wasDock)$("card").classList.add("dock")}};redraw();
-  if(o.wiki)try{const w=await (await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(String(o.wiki).replace(/ /g,"_")))).json();const im=w.originalimage?.source||w.thumbnail?.source;if(im&&w.type!=="disambiguation"){L.pimg=im;redraw()}}catch(er){}
+  const redraw=()=>redrawL(L,n);L.shopState="loading";redraw();shopInfo(L,n);
+  if(o.wiki)try{const w=await (await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(String(o.wiki).replace(/ /g,"_")))).json();const im=w.originalimage?.source||w.thumbnail?.source;if(im&&w.type!=="disambiguation"&&!L.official){L.pimg=im;redraw()}}catch(er){}
  }catch(e){if(n===reqN&&openLab===L)itemCard(L,L.name,"Couldn't get the exact model. Try again closer.",L.name)}
 }
 function wire(c,url){
