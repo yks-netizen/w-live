@@ -81,6 +81,9 @@ a{color:inherit}
 .keyb form{display:flex;gap:6px;margin-top:8px}
 .keyb input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);color:var(--ink)}
 .keyb button{border:0;border-radius:10px;padding:0 14px;background:var(--accent);color:var(--sheet);font-weight:700;min-height:40px}
+.fx{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;padding:9px;background:var(--w);color:#1d1b16;font-weight:800;font-size:13px}
+.hero{position:relative}.pc{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:10px;padding:2px 7px;border-radius:99px}
+.hero img.pp{object-fit:contain;background:#fff;padding:8px}
 .fk{border:0;background:none;color:var(--accent);font-size:11px;text-decoration:underline;padding:0}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:9;background:rgba(20,19,15,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:99px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
@@ -249,7 +252,7 @@ function stat(){
 }
 
 // ---------- Cards ----------
-const I={dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',cart:'<path d="M3 4h2l2.5 11h11L21 7H7"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'};
+const I={dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',cart:'<path d="M3 4h2l2.5 11h11L21 7H7"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'};
 const ic=n=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[n]+'</svg>';
 function toast(m){const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("show"),2200)}
 function act(icon,label,href,cls){return href?'<a class="act '+(cls||"")+'" target="_blank" rel="noopener" href="'+esc(href)+'"><i>'+ic(icon)+'</i>'+label+'</a>':'<button class="act '+(cls||"")+'" data-share="1"><i>'+ic(icon)+'</i>'+label+'</button>'}
@@ -266,7 +269,7 @@ function place(c,L){
 }
 async function openCard(L){
  const c=$("card"),n=++reqN;openLab=L;docked=false;c.classList.remove("dock");c.style.display="block";
- if(L.kind==="item"){if(L.idd)itemCard(L,L.idd.name,L.idd.how,L.idd.q);else{itemCard(L,L.name,key()?"Finding the exact model…":"Tap for the exact model",L.name,crop(L));scanCode(L,n);identify(L,n)}place(c,L);return}
+ if(L.kind==="item"){if(L.idd)itemCard(L,L.idd.name,L.idd.how,L.idd.q);else{itemCard(L,L.name,key()?"Finding the exact model…":"Spotted on your phone",L.name,crop(L));scanCode(L,n);identify(L,n)}place(c,L);return}
  const p=L.p;c.innerHTML='<h3>'+esc(p.t)+'</h3><div class="d">Loading…</div>';place(c,L);
  const s=await summary(p);if(n!==reqN)return;
  const d=lat!=null?dist(lat,lon,p.lat,p.lon):0,br=lat!=null?bearing(lat,lon,p.lat,p.lon):0;
@@ -276,27 +279,31 @@ async function openCard(L){
 }
 function itemCard(L,title,how,q,img){
  const c=$("card"),u=encodeURIComponent(q);L.q=q;L.title=title;L.how=how;if(img)L.img=img;
+ const id=L.idd&&L.idd.name===title?L.idd:null,st=id?storeLink(id):null,pic=id&&L.pimg?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
  const shops=[["Amazon","https://www.amazon.com/s?k="+u],["Google Shopping","https://www.google.com/search?tbm=shop&q="+u],["Walmart","https://www.walmart.com/search?q="+u],["Target","https://www.target.com/s?searchTerm="+u],["eBay","https://www.ebay.com/sch/i.html?_nkw="+u]];
- c.innerHTML='<button class="x" aria-label="Close">×</button>'+(L.img?'<div class="hero"><img src="'+L.img+'" alt=""></div>':'')+'<h3>'+esc(title)+'</h3><div class="d">'+esc(how)+'</div><div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+act("tag","Compare",shops[1][1])+act("pin","Nearby","https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me"))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<form class="q" id="qf"><input id="qi" value="'+esc(q)+'" aria-label="Search words" autocomplete="off"><button>Search</button></form><div class="buy"><h4>Buy online</h4>'+shops.map(x=>'<a target="_blank" rel="noopener" href="'+x[1]+'">'+x[0]+'<span>Search ›</span></a>').join("")+'</div><div class="src">Wrong name? Type a better one above. Links open each shop\'s search.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
+ c.innerHTML='<button class="x" aria-label="Close">×</button>'+(pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id&&L.pimg?'<em class="pc">Product photo</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3><div class="d">'+esc(how)+'</div>'+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<form class="q" id="qf"><input id="qi" value="'+esc(q)+'" aria-label="Search words" autocomplete="off"><button>Search</button></form><div class="buy"><h4>Buy online</h4>'+(st?'<a target="_blank" rel="noopener" href="'+esc(st.url)+'">'+esc(st.name)+' store<span>Official ›</span></a>':'')+shops.map(x=>'<a target="_blank" rel="noopener" href="'+x[1]+'">'+x[0]+'<span>Search ›</span></a>').join("")+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Wrong name? Type a better one above. Links open each shop\'s search.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
  wire(c,shops[0][1]);
  $("qf").onsubmit=e=>{e.preventDefault();const v=$("qi").value.trim();if(v){itemCard(L,v,"Your search",v);c.classList.add("dock")}};
  const kf=$("kf");if(kf)kf.onsubmit=e=>{e.preventDefault();const v=$("ki").value.trim();if(!/^sk-/.test(v)){toast("That doesn't look like a Claude key");return}try{localStorage.setItem("w-key",v)}catch(er){memKey=v}itemCard(L,L.title,"Finding the exact model…",L.q);c.classList.add("dock");identify(L,reqN)};
+ const fx=$("fx");if(fx)fx.onclick=e=>{e.stopPropagation();docked=true;c.classList.add("dock");setTimeout(()=>{const k=$("ki");if(k)k.focus()},60)};
  const fk=$("fk");if(fk)fk.onclick=e=>{e.stopPropagation();try{localStorage.removeItem("w-key")}catch(er){}memKey="";toast("AI key removed");itemCard(L,L.title,L.how,L.q);c.classList.add("dock")};
 }
 // Exact model: send the close-up to Claude, ask for brand and model
+function storeLink(id){const d=String(id.dom||"").toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"");if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))return null;const nm=(id.brand||d.split(".")[0]).slice(0,14);if(d==="apple.com")return {name:nm,url:"https://www.apple.com/us/search/"+encodeURIComponent(id.q)+"?src=globalnav"};return {name:nm,url:"https://www.google.com/search?q="+encodeURIComponent(id.q+" site:"+d)}}
 let memKey="";
 function key(){try{return localStorage.getItem("w-key")||memKey}catch(e){return memKey}}
 async function identify(L,n){
  const k=key();if(!k||!L.img)return;
- const prompt="This close-up is from a phone camera; an object detector thought it shows: "+L.name+". Identify the exact product: brand and model as it is sold. Reply with JSON only: {\"name\":\"brand and model\",\"confidence\":\"high|medium|low\",\"query\":\"best Amazon search words\",\"note\":\"one short sentence on what you saw that tells you\"}. If you can't tell the exact model, give the most specific name you can and set confidence to low. Never identify people.";
+ const prompt="This close-up is from a phone camera; an object detector thought it shows: "+L.name+". Identify the exact product: brand and model as it is sold. Reply with JSON only: {\"name\":\"brand and model\",\"confidence\":\"high|medium|low\",\"query\":\"best Amazon search words\",\"brand\":\"brand\",\"store_domain\":\"the brand's official online store domain, e.g. apple.com, or empty\",\"wiki\":\"exact English Wikipedia article title for this product or its product line, or empty\",\"note\":\"one short sentence on what you saw that tells you\"}. If you can't tell the exact model, give the most specific name you can and set confidence to low. Never identify people.";
  try{
-  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:300,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]})});
+  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:400,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:prompt}]}]})});
   const j=await r.json();
   if(!r.ok){if(n===reqN)itemCard(L,L.name,r.status===401?"That AI key didn't work. Open the card to change it.":"Couldn't reach the AI ("+(j.error?.message||r.status)+")",L.name);return}
   const t=(j.content||[]).map(x=>x.text||"").join(""),m=t.match(/\{[\s\S]*\}/),o=m?JSON.parse(m[0]):null;
   if(!o||!o.name)throw 0;
-  L.idd={name:o.name,how:(o.confidence==="low"?"Best guess · check the listing. ":"")+(o.note||""),q:o.query||o.name};
-  if(n===reqN&&openLab===L){const wasDock=$("card").classList.contains("dock");itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(wasDock)$("card").classList.add("dock")}
+  L.idd={name:o.name,how:(o.confidence==="low"?"Best guess · check the listing. ":"")+(o.note||""),q:o.query||o.name,brand:o.brand||"",dom:o.store_domain||""};
+  const redraw=()=>{if(n===reqN&&openLab===L){const wasDock=$("card").classList.contains("dock");itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(wasDock)$("card").classList.add("dock")}};redraw();
+  if(o.wiki)try{const w=await (await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(String(o.wiki).replace(/ /g,"_")))).json();const im=w.originalimage?.source||w.thumbnail?.source;if(im&&w.type!=="disambiguation"){L.pimg=im;redraw()}}catch(er){}
  }catch(e){if(n===reqN&&openLab===L)itemCard(L,L.name,"Couldn't get the exact model. Try again closer.",L.name)}
 }
 function wire(c,url){
