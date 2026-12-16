@@ -231,11 +231,11 @@ function detectTick(){
   if(!best){if(labs.size>=10)continue;best=makeLab("item",name);labs.set(best.id,best)}
   used.add(best.id);best.tx=tx;best.ty=ty;best.box=b;best.last=now;best.hits++;
   const m=(SIZE[c.categoryName]||.5)*f/Math.max(b.width,b.height,1);best.m=best.m?best.m*.7+m*.3:m;
-   if(best.hits>=2)best.el.classList.add("show");
+   best.el.classList.add("show");
   names.push(name);
  }
  // Keep a label briefly after it's missed so it doesn't flicker
- for(const L of [...labs.values()])if(L.kind==="item"&&!used.has(L.id)&&now-L.last>800&&openLab!==L)dropLab(L);
+ for(const L of [...labs.values()])if(L.kind==="item"&&!used.has(L.id)&&now-L.last>1200&&openLab!==L)dropLab(L);
  seen=[...new Set(names)];
  const sc=scanLabs.filter(x=>x.el.classList.contains("show"));
  for(const L of labs.values())if(L.kind==="item"&&L.hits>=2)L.el.classList.toggle("show",!sc.some(s=>Math.hypot(s.tx-L.tx,s.ty-L.ty)<120));
@@ -391,52 +391,71 @@ function logPut(L){try{if(!L.idd)return;const a=logAll().filter(x=>x.name.toLowe
 function logFind(n){n=String(n).toLowerCase();return logAll().find(x=>x.name.toLowerCase()===n)}
 function logNear(){return logAll().filter(x=>lat==null||x.lat==null||dist(lat,lon,x.lat,x.lon)<60)}
 
-// ---------- Scene scan: when you hold still, Claude names every product in view ----------
+// ---------- Scene scan: Claude names every product in view; labels stay pinned as the camera moves ----------
 const mc=document.createElement("canvas");mc.width=32;mc.height=24;const mx=mc.getContext("2d",{willReadFrequently:true});
-let lastScene="",prevSig=null,scanSig=null,steadyMs=0,lastTrack={dx:0,dy:0},scanning=false,looking=false,lastScan=-1e9,scanLabs=[];
+let gR={x:0,y:0},gT=0,gs={xx:0,xy:0,yy:0,yx:0};
+// gyroscope: degrees turned since the last check, around the phone's upright (gamma) and sideways (beta) axes
+addEventListener("devicemotion",e=>{const r=e.rotationRate;if(!r||r.beta==null)return;const now=performance.now(),dt=gT?Math.min(.1,(now-gT)/1000):0;gT=now;gR.x+=(r.gamma||0)*dt;gR.y+=(r.beta||0)*dt});
+let lastScene="",prevSig=null,steadyMs=0,scanning=false,looking=false,lastScan=-1e9,scanLabs=[],O={x:0,y:0},Oscan=null,epoch=0,lostN=0;
 function view(v){const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh),sw=W/s,sh=H/s;return {sx:(vw-sw)/2,sy:(vh-sh)/2,sw,sh}}
 function sig(){const v=$("v");if(!v.videoWidth)return null;const r=view(v);mx.drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,32,24);const d=mx.getImageData(0,0,32,24).data,a=new Uint8Array(768);for(let i=0;i<768;i++)a[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;return a}
 function diff(a,b){if(!a||!b)return 255;let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
-// How far the view has slid since the scan: best match of the 32x24 thumbnail over small shifts
+// How far the picture slid between two frames: best match of the 32x24 thumbnail over small shifts
 function track(a,b){let best=1e9,bx=0,by=0;for(let dy=-6;dy<=6;dy++)for(let dx=-8;dx<=8;dx++){let s=0,n=0;for(let y=Math.max(0,dy);y<24+Math.min(0,dy);y++){const r=y*32,ra=(y-dy)*32;for(let x=Math.max(0,dx);x<32+Math.min(0,dx);x++){s+=Math.abs(b[r+x]-a[ra+x-dx]);n++}}s/=n;if(s<best){best=s;bx=dx;by=dy}}return {dx:bx,dy:by,err:best}}
+// Each Claude label keeps a fixed spot in the scene (wx, wy); O is how far the scene has slid on screen since the app started
+function placeScan(){const W=innerWidth,H=innerHeight;for(const L of scanLabs){if(openLab===L)continue;const x=L.wx+O.x,y=L.wy+O.y,on=L.ep===epoch&&x>-10&&x<W+10&&y>50&&y<H-10;L.tx=x;L.ty=y;L.el.classList.toggle("show",on)}}
 function motionTick(){
  if(!cam||demo)return;const s=sig();if(!s)return;
- const d=diff(s,prevSig);prevSig=s;steadyMs=d<12?steadyMs+200:0;
- let moved=true;
- if(scanSig&&scanLabs.length){const t=track(scanSig,s),ok=t.err<16,W=innerWidth,H=innerHeight;lastTrack=t;
-  for(const L of scanLabs){if(openLab===L)continue;L.el.classList.toggle("show",ok);if(ok&&L.bx!=null){L.tx=L.bx+t.dx*W/32;L.ty=L.by+t.dy*H/24}}
-  moved=!ok||Math.abs(t.dx)>5||Math.abs(t.dy)>4}
- else if(scanSig)moved=diff(s,scanSig)>18;
+ const W=innerWidth,H=innerHeight;
+ const g={x:gR.x,y:gR.y};gR.x=0;gR.y=0;
+ if(prevSig){const t=track(prevSig,s);
+  if(t.err<24){const px=t.dx*W/32,py=t.dy*H/24;O.x+=px;O.y+=py;lostN=0;
+   // learn how gyroscope turns map to on-screen movement while the picture can be tracked
+   if(Math.abs(g.x)>.2){gs.xx=gs.xx*.995+g.x*g.x;gs.xy=gs.xy*.995+g.x*px}if(Math.abs(g.y)>.2){gs.yy=gs.yy*.995+g.y*g.y;gs.yx=gs.yx*.995+g.y*py}}
+  else if(gs.xx>20&&gs.yy>20){O.x+=g.x*gs.xy/gs.xx;O.y+=g.y*gs.yx/gs.yy;lostN=0}
+  else if(++lostN===4){epoch++;Oscan=null}
+  steadyMs=(t.err<24&&Math.abs(t.dx)+Math.abs(t.dy)<=1)?steadyMs+100:0}
+ prevSig=s;placeScan();
  if(!key()||scanning||(openLab&&docked))return;
- const since=performance.now()-lastScan;
- if(moved&&since>4000&&(steadyMs>=600||since>9000))sceneScan(s);
+ const since=performance.now()-lastScan,far=!Oscan||Math.abs(O.x-Oscan.x)>W*.35||Math.abs(O.y-Oscan.y)>H*.3;
+ if(far&&since>2500&&(steadyMs>=300||since>6000))sceneScan();
 }
-async function sceneScan(s){
+async function sceneScan(){
  scanning=looking=true;lastScan=performance.now();stat();
+ const Ocap={x:O.x,y:O.y},ep=epoch;
  const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,1400/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
  const known=logNear().map(x=>x.name).slice(0,20);
  const prompt="This is what a phone camera sees right now. List every distinct product a shopper might want to identify, up to 10, most noticeable first: electronics and accessories, packaged food and drinks, books, flashcards and study materials, cosmetics, household goods and so on, including small or partly hidden ones. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents, cash, and plain background like walls, cables and furniture surfaces. For each, give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design (for example a curved monitor's stand and bezel, or a watch's case and band). "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"First describe to yourself, in at most 80 words, everything you see: read out any visible text, logos, labels and model numbers, and note shapes, colors and materials. Then use that description together with the image to identify each product. Reply with JSON only: {\"scene\":\"your description\",\"items\":[{\"name\":\"brand and model\",\"brand\":\"\",\"store_domain\":\"brand's official store domain or empty\",\"query\":\"Amazon search words\",\"confidence\":\"high|medium|low\",\"note\":\"what tells you, one short sentence\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
  try{
   const j=await claude(key(),{model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:cv.toDataURL("image/jpeg",.82).split(",")[1]}},{type:"text",text:prompt}]}]});
-  const t=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(""),o=pj(t)||{};lastScene=String(o.scene||"");if(!o.items&&j.stop_reason==="max_tokens")throw new Error("reply was cut off");
-  scanLabs.forEach(L=>{if(openLab!==L)dropLab(L)});scanLabs=scanLabs.filter(L=>openLab===L);
-  const W=innerWidth,H=innerHeight;
-  for(const it of (Array.isArray(o.items)?o.items:[]).slice(0,10)){
+  const t=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(""),o=pj(t)||{};
+  if(!o.items&&j.stop_reason==="max_tokens")throw new Error("reply was cut off");
+  if(!Array.isArray(o.items))throw new Error("no product list in the reply");
+  lastScene=String(o.scene||"");
+  if(ep!==epoch){lastScan=-1e9;throw new Error("camera moved too fast to place labels; looking again")}
+  const W=innerWidth,H=innerHeight,seen=new Set(),fresh=[];
+  for(const it of o.items.slice(0,10)){
    if(!it||!it.name||!Array.isArray(it.box)||it.box.length!==4)continue;
    const b=it.box.map(x=>Math.max(0,Math.min(1000,Number(x)||0))),y0=Math.min(b[0],b[2]),y1=Math.max(b[0],b[2]),x0=Math.min(b[1],b[3]),x1=Math.max(b[1],b[3]);
-   const L=makeLab("scan",String(it.name).slice(0,60));labs.set(L.id,L);scanLabs.push(L);
-   L.tx=(x0+x1)/2000*W;L.ty=Math.max(60,Math.min(H-30,(y0+(y1-y0)*.35)/1000*H));
-   L.idd={name:String(it.name).slice(0,80),how:(it.confidence==="low"?"Best guess · check the listing. ":"")+String(it.note||"Spotted by Claude in your camera view"),q:String(it.query||it.name).slice(0,80),brand:String(it.brand||""),dom:String(it.store_domain||"")};
-   const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
-   if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
-   const lg=logFind(L.idd.name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true}}
-   L.el.classList.add("show");
+   const name=String(it.name).slice(0,80),sx=(x0+x1)/2000*W,sy=Math.max(60,Math.min(H-30,(y0+(y1-y0)*.35)/1000*H));
+   let L=scanLabs.find(q=>q.ep===ep&&q.idd&&q.idd.name.toLowerCase()===name.toLowerCase()&&!seen.has(q));
+   if(!L){
+    L=makeLab("scan",name.slice(0,60));labs.set(L.id,L);scanLabs.push(L);L.ep=ep;fresh.push(L);
+    L.idd={name,how:(it.confidence==="low"?"Best guess · check the listing. ":"")+String(it.note||"Spotted by Claude in your camera view"),q:String(it.query||it.name).slice(0,80),brand:String(it.brand||""),dom:String(it.store_domain||"")};
+    const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
+    if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
+    const lg=logFind(name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true}}
+   }
+   L.wx=sx-Ocap.x;L.wy=sy-Ocap.y;seen.add(L);
   }
-  const placed=[];for(const L of scanLabs.slice().sort((p,q)=>p.ty-q.ty)){const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,L.tx))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.ty)<30&&x<p.x+p.w&&p.x<x+w);g++)L.ty+=32;placed.push({x,y:L.ty,w});L.bx=L.tx;L.by=L.ty}
-  scanSig=s;
-  if(!scanLabs.length)toast("Claude didn't spot products here. Move closer and tap to retry");
-  scanLabs.filter(L=>!L.shop&&L.shopState!=="loading").slice(0,3).forEach((L,i)=>{L.shopState="loading";setTimeout(()=>shopInfo(L,-1),i*400)});
- }catch(e){toast("Claude couldn't look right now: "+String(e.message||e).slice(0,60))}
+  // keep labels for things out of this shot; drop ones that were in the shot but Claude no longer sees
+  for(const L of scanLabs.slice()){if(openLab===L||seen.has(L))continue;const x=L.wx+Ocap.x,y=L.wy+Ocap.y;if(L.ep!==ep||(x>0&&x<W&&y>0&&y<H)){dropLab(L);scanLabs=scanLabs.filter(q=>q!==L)}}
+  // spread out labels that would overlap
+  const placed=[];for(const L of [...seen].sort((p,q)=>p.wy-q.wy)){const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,L.wx+Ocap.x))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.wy)<30&&x<p.x+p.w&&p.x<x+w);g++)L.wy+=32;placed.push({x,y:L.wy,w})}
+  Oscan=Ocap;placeScan();
+  if(!seen.size)toast("Claude didn't spot products here. Move closer and tap to retry");
+  [...seen].filter(L=>!L.shop&&L.shopState!=="loading").slice(0,3).forEach((L,i)=>{L.shopState="loading";setTimeout(()=>shopInfo(L,-1),i*400)});
+ }catch(e){const m=String(e.message||e);lastScene="Last look failed: "+m;toast("Claude couldn't look: "+m.slice(0,70))}
  scanning=looking=false;stat();
 }
 
@@ -444,7 +463,7 @@ async function sceneScan(s){
 function loops(){
  requestAnimationFrame(animate);
  (function f(){requestAnimationFrame(f);detectTick()})();
- setInterval(placeTick,200);setInterval(stat,500);setInterval(motionTick,200);
+ setInterval(placeTick,200);setInterval(stat,500);setInterval(motionTick,100);
 }
 $("demo").onclick=()=>{
  demo=true;$("start").style.display="none";$("fake").style.display="block";
@@ -454,7 +473,7 @@ $("demo").onclick=()=>{
  $("hint").textContent="Drag to turn. With the camera, things around you get a W too";
  loops();stat();
 };
-async function askCompass(){try{if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function")await DeviceOrientationEvent.requestPermission()}catch(e){}}
+async function askCompass(){try{if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function")await DeviceOrientationEvent.requestPermission()}catch(e){}try{if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function")await DeviceMotionEvent.requestPermission()}catch(e){}}
 let auto=false;try{auto=localStorage.getItem("w-cam")==="1"}catch(e){}
 $("go").onclick=async()=>{
  await askCompass();
