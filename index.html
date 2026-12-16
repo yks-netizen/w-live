@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>W live POC</title>
+<meta name="claude:search" content="Working proof of concept for a W camera app. It opens the phone's rear camera, reads GPS and compass, finds nearby places with Wikipedia articles and puts a yellow W on the one you are facing, with a small wiki card and a directions link. An Items mode scans a product barcode or guesses the item from the picture and opens searches on Amazon and other shops. A demo mode turns by dragging. Resembles Google Lens or AR landmark labels.">
+<style>
+:root{color-scheme:light dark;--sheet:light-dark(#fffefb,#25221b);--ink:light-dark(#1d1b16,#f3efe4);--mute:light-dark(#6f6a5e,#a49e8f);--line:light-dark(#e4dfd3,#383327);--tag:light-dark(#e7f2ef,#17332d);--accent:light-dark(#0f6b5c,#4fc4ad);--w:#ffc83d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none}
+#v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#fake{position:absolute;inset:0;display:none;background:linear-gradient(180deg,#e9a27a 0%,#fbe3c6 52%,#6b7f5a 52%,#2f5d73 60%,#1d3d4f 100%)}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.45),transparent 20%,transparent 75%,rgba(0,0,0,.55));pointer-events:none}
+#stat{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;font-size:12px;pointer-events:none}
+#stat span{background:rgba(0,0,0,.5);padding:5px 10px;border-radius:99px}
+#stat .warn{background:rgba(229,72,77,.9)}
+#comp{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);height:28px;pointer-events:none;font-size:12px;font-weight:700}
+#comp i{position:absolute;top:0;transform:translateX(-50%);font-style:normal;opacity:.85;text-shadow:0 1px 3px #000}
+#comp::after{content:"";position:absolute;left:50%;top:20px;width:2px;height:8px;background:var(--w)}
+#w{position:absolute;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:var(--w);color:#1d1b16;border:2px solid #fff;font-weight:800;font-size:17px;box-shadow:0 6px 16px rgba(0,0,0,.45);display:none;z-index:5;transition:left .12s linear}
+#w::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(255,200,61,.8);animation:ring 1.6s ease-out infinite}
+@keyframes ring{from{transform:scale(.9);opacity:1}to{transform:scale(1.5);opacity:0}}
+#w:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#bar{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#bar button{border:0;border-radius:99px;padding:10px 14px;min-height:44px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;font-weight:600}
+#bar .seg{display:flex;background:rgba(0,0,0,.55);border-radius:99px;padding:3px}
+#bar .seg button{background:none;padding:8px 14px;min-height:38px}
+#bar .seg button.on{background:#fff;color:#111}
+#scan,#ret{display:none}
+#bar #scan{background:var(--w);color:#1d1b16;font-weight:800;font-size:15px;padding:10px 22px}
+.items #scan{display:block}.items #nl,.items #nr,.items #mode,.items #comp,.items #w{display:none!important}
+#ret{position:absolute;left:50%;top:44%;width:min(62vw,260px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid rgba(255,200,61,.95);border-radius:22px;box-shadow:0 0 0 2000px rgba(0,0,0,.18);pointer-events:none}
+.items #ret{display:block}
+#hint{position:absolute;left:50%;top:46%;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:8px 14px;border-radius:99px;font-size:13px;white-space:nowrap;pointer-events:none}
+</style>
+<div id="stage">
+  <video id="v" playsinline muted autoplay></video>
+  <div id="fake"></div>
+  <div class="shade"></div>
+  <div id="stat"></div>
+  <div id="comp"></div>
+  <div id="hint">Point at a landmark</div>
+  <button id="w" aria-label="Show or hide info card" aria-expanded="false">W</button>
+  <div id="ret" aria-hidden="true"></div>
+  <div id="bar"><div class="seg" role="tablist"><button id="tp" class="on" role="tab" aria-selected="true">Places</button><button id="ti" role="tab" aria-selected="false">Items</button></div><button id="scan">Scan item</button><button id="nl">Turn left 5°</button><button id="nr">Turn right 5°</button><button id="mode">Demo mode</button></div>
+</div>
+
+<style>
+#card{position:absolute;z-index:6;width:214px;background:var(--sheet);color:var(--ink);border-radius:12px;border-top:3px solid var(--w);padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.4);display:none;transition:left .15s linear,top .2s;cursor:pointer}
+#card.dock{left:12px!important;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px)!important;width:auto;max-height:75%;overflow-y:auto;padding:14px 16px;cursor:default}
+.hero{margin:-10px -12px 8px;height:96px;overflow:hidden;border-radius:9px 9px 0 0;background:#2a261c}
+#card.dock .hero{margin:-14px -16px 12px;height:170px}
+.hero img,.hero svg{width:100%;height:100%;object-fit:cover;display:block}
+#card h3{margin:0;font:700 17px/1.2 Georgia,"Times New Roman",serif}
+#card.dock h3{font-size:24px}
+#card .d{font-size:11px;color:var(--mute);margin-top:2px}
+#card.dock .d{font-size:13px}
+.chips{display:flex;gap:4px;margin-top:8px}
+.chip{flex:1;background:light-dark(#f1ede3,#2a261c);border-radius:9px;padding:5px 6px;font-size:10px;line-height:1.25;color:var(--mute)}
+.chip b{display:block;font-size:13px;color:var(--ink)}
+#card p{margin:6px 0 0;font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#card.dock p{display:block;font-size:15px;line-height:1.5}
+.acts{display:flex;justify-content:space-between;margin-top:8px}
+.act{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:var(--accent);font-size:10px;font-weight:700;text-decoration:none;padding:2px 0}
+.act i{width:32px;height:32px;border-radius:50%;background:var(--tag);display:grid;place-items:center}
+.act.pri i{background:var(--accent);color:var(--sheet)}
+.act.on svg{fill:currentColor}
+#card.dock .act{font-size:12px}#card.dock .act i{width:40px;height:40px}
+.act:focus-visible i{outline:2px solid var(--accent);outline-offset:2px}
+#card .x{display:none;position:absolute;top:22px;right:22px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:1;z-index:1}
+#card.dock .x{display:block}
+#card .src{display:none;font-size:11px;color:var(--mute);margin-top:10px}
+#card.dock .src{display:block}
+.q{display:flex;gap:6px;margin-top:10px}
+.q input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+.q button{border:0;border-radius:10px;padding:0 12px;background:var(--tag);color:var(--accent);font-weight:700;min-height:40px}
+.buy{margin-top:10px}
+.buy h4{margin:10px 0 4px;font-size:12px;color:var(--mute);font-weight:600}
+.buy a{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line);text-decoration:none;font-weight:600;font-size:14px}
+.buy a span{color:var(--mute);font-weight:400;font-size:12px}
+.buy a.pri{background:var(--accent);color:var(--sheet);border:0;border-radius:12px;padding:12px 14px;margin-bottom:6px}
+.buy a.pri span{color:inherit;opacity:.8}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 110px);transform:translateX(-50%);z-index:9;background:rgba(20,19,15,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:99px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+<div id="card" role="dialog" aria-label="Place card"></div>
+<div id="toast" role="status"></div>
+
+<style>
+#start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#14130f}
+#start div{max-width:360px}
+#start .logo{width:64px;height:64px;border-radius:50%;background:var(--w);color:#1d1b16;display:grid;place-items:center;font-weight:800;font-size:30px;margin-bottom:18px}
+#start h1{font-size:34px;line-height:1.05;margin:0 0 12px}
+#start p{color:#cfc9bb;margin:0 0 18px;font-size:16px}
+#start button{display:block;width:100%;border:0;border-radius:14px;padding:14px;min-height:48px;font-weight:700;font-size:16px;margin-top:10px}
+#go{background:var(--w);color:#1d1b16}
+#demo{background:#2a261c;color:#f3efe4}
+#err{color:#ffb4a8;font-size:14px;min-height:20px}
+</style>
+<div id="start"><div>
+  <div class="logo" aria-hidden="true">W</div>
+  <h1>Point at a place or a thing. Get the story.</h1>
+  <p>Uses your camera, GPS and compass to find what you're facing, then shows its Wikipedia summary. Switch to Items to scan a product and find where to buy it. Photos stay on your phone; only searches go out.</p>
+  <div id="err" role="alert"></div>
+  <button id="go">Start camera</button>
+  <button id="demo">Try demo (no camera)</button>
+</div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const FOV=50,HALF=FOV/2,MAXD=6000;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DIRS=["N","NE","E","SE","S","SW","W","NW"];
+const dirName=b=>DIRS[Math.round(b/45)%8];
+// Built-in places so the demo works without network access
+const BUILTIN=[
+ {t:"Golden Gate Bridge",lat:37.8199,lon:-122.4783,d:"Suspension bridge in San Francisco",x:"Opened in 1937, the bridge spans the Golden Gate strait between San Francisco and Marin County. Its towers rise 746 ft and it is painted International Orange."},
+ {t:"Alcatraz Island",lat:37.8267,lon:-122.4230,d:"Island and former federal prison",x:"A small island in San Francisco Bay that held a military fort and later a federal prison from 1934 to 1963. It is now a national park site reached by ferry."},
+ {t:"Fort Point",lat:37.8106,lon:-122.4771,d:"Civil War–era fort",x:"A brick fortress built in the 1850s at the southern end of the Golden Gate. The bridge was designed with an arch so the fort could stay."},
+ {t:"Palace of Fine Arts",lat:37.8029,lon:-122.4484,d:"Monumental structure in the Marina",x:"Built for the 1915 Panama-Pacific Exposition and later rebuilt, the rotunda and colonnades stand beside a lagoon."},
+ {t:"Angel Island",lat:37.8609,lon:-122.4326,d:"Island and state park in San Francisco Bay",x:"The largest island in the bay. It served as an immigration station from 1910 to 1940 and is now a state park with hiking trails."},
+ {t:"Point Bonita Lighthouse",lat:37.8157,lon:-122.5297,d:"Lighthouse in the Marin Headlands",x:"A lighthouse at the entrance to the Golden Gate, reached by a short suspension footbridge."},
+ {t:"Coit Tower",lat:37.8024,lon:-122.4058,d:"Tower on Telegraph Hill",x:"A 210 ft concrete tower completed in 1933, known for its murals and views over the city and bay."},
+ {t:"Sutro Tower",lat:37.7552,lon:-122.4528,d:"Radio and TV antenna tower",x:"A three-legged antenna tower completed in 1973 that broadcasts TV and radio across the Bay Area."}
+];
+const DEMO={lat:37.8040,lon:-122.4560,acc:5,head:312};
+
+let lat=null,lon=null,acc=null,head=null,sx=0,sy=0,offset=0,demo=false;
+let places=[],loadedAt=null,net=null,target=null,cand=null,candN=0,lost=0,dismissed=null,docked=false;
+const cache={};
+
+function bearing(a,b,c,d){const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return (Math.atan2(y,x)/r+360)%360}
+function dist(a,b,c,d){const r=Math.PI/180,s1=Math.sin((c-a)*r/2),s2=Math.sin((d-b)*r/2),h=s1*s1+Math.cos(a*r)*Math.cos(c*r)*s2*s2;return 12742e3*Math.asin(Math.sqrt(h))}
+const wrap=a=>((a+540)%360)-180;
+const fmtD=m=>m<1000?Math.round(m/10)*10+" m":(m/1000).toFixed(1)+" km";
+
+// Heading: smooth on the unit circle so 359°→1° doesn't jump
+function feed(h){if(h==null||isNaN(h))return;const r=h*Math.PI/180;if(head==null){sx=Math.sin(r);sy=Math.cos(r)}else{sx=sx*.85+Math.sin(r)*.15;sy=sy*.85+Math.cos(r)*.15}head=(Math.atan2(sx,sy)*180/Math.PI+360)%360}
+// Compass heading of the direction the back camera faces (W3C formula)
+function camHeading(a,b,g){const r=Math.PI/180,x=b*r,y=g*r,z=a*r,cX=Math.cos(x),cY=Math.cos(y),cZ=Math.cos(z),sX=Math.sin(x),sY=Math.sin(y),sZ=Math.sin(z);const Vx=-cZ*sY-sZ*sX*cY,Vy=-sZ*sY+cZ*sX*cY;let h=Math.atan(Vx/Vy);if(Vy<0)h+=Math.PI;else if(Vx<0)h+=2*Math.PI;return h*180/Math.PI}
+function onAbs(e){if(e.alpha!=null)feed(camHeading(e.alpha,e.beta,e.gamma))}
+function onIOS(e){if(e.webkitCompassHeading!=null)feed(e.webkitCompassHeading)}
+
+async function loadPlaces(){
+ loadedAt={lat,lon};
+ let list=BUILTIN.filter(p=>dist(lat,lon,p.lat,p.lon)<15000).map(p=>({...p}));
+ try{
+  const ctl=new AbortController();setTimeout(()=>ctl.abort(),7000);
+  const u="https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord="+lat+"%7C"+lon+"&gsradius=10000&gslimit=100&format=json&origin=*";
+  const j=await (await fetch(u,{signal:ctl.signal})).json();
+  const seen=new Set(list.map(p=>p.t));
+  (j.query?.geosearch||[]).forEach(g=>{if(!seen.has(g.title))list.push({t:g.title,lat:g.lat,lon:g.lon})});
+  net=true;
+ }catch(e){net=false}
+ places=list;
+}
+async function summary(p){
+ if(cache[p.t])return cache[p.t];
+ let s={title:p.t,desc:p.d||"",text:p.x||"",img:"",url:"https://en.wikipedia.org/wiki/"+encodeURIComponent(p.t.replace(/ /g,"_"))};
+ if(net!==false){try{const j=await (await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(p.t.replace(/ /g,"_")))).json();s={title:j.title||p.t,desc:j.description||s.desc,text:j.extract||s.text,img:j.thumbnail?.source||j.originalimage?.source||"",url:j.content_urls?.mobile?.page||s.url}}catch(e){}}
+ return cache[p.t]=s;
+}
+
+// Pick the place you're facing: inside the camera's view, closest to center, nearer wins ties
+function pick(h){
+ let best=null,bs=1e9;
+ for(const p of places){const d=dist(lat,lon,p.lat,p.lon);if(d>MAXD||d<15)continue;const b=bearing(lat,lon,p.lat,p.lon),df=wrap(b-h);if(Math.abs(df)>HALF*.8)continue;const sc=Math.abs(df)/HALF+d/3000;if(sc<bs){bs=sc;best={p,d,b,df}}}
+ return best;
+}
+
+function stat(){
+ const s=[];
+ if(lat==null)s.push('<span class="warn">Waiting for GPS…</span>');else s.push('<span'+(acc>60?' class="warn"':'')+'>'+(demo?"Demo location":"GPS ±"+Math.round(acc)+" m")+'</span>');
+ s.push(head==null?'<span class="warn">Waiting for compass…</span>':'<span>'+Math.round(H())+"° "+dirName(H())+'</span>');
+ if(places.length)s.push('<span>'+places.length+(net?" places nearby":" built-in places")+'</span>');
+ $("stat").innerHTML=s.join("");
+}
+const H=()=>(head+offset+360)%360;
+
+function compass(h){let html="";for(let a=0;a<360;a+=15){const df=wrap(a-h);if(Math.abs(df)>HALF+10)continue;html+='<i style="left:'+(50+df/FOV*100)+'%">'+(a%45?"·":dirName(a))+'</i>'}$("comp").innerHTML=html}
+
+function frame(){
+ requestAnimationFrame(frame);
+ if(itemsMode){$("w").style.display="none";return}
+ if(lat==null||head==null)return;
+ const h=H();compass(h);
+ if(!loadedAt||dist(lat,lon,loadedAt.lat,loadedAt.lon)>400)loadPlaces();
+ const b=pick(h);
+ // Require a few steady frames before switching, and a grace period before dropping, so the W doesn't flicker
+ if(docked&&target){/* keep the open card's place */}
+ else if(b&&(!target||b.p!==target.p)){if(cand===b.p)candN++;else{cand=b.p;candN=0}if(candN>12||!target){setTarget(b.p)}lost=0}
+ else if(!b){if(++lost>45&&target)setTarget(null)}
+ else lost=0;
+ const w=$("w"),c=$("card");
+ if(!target){w.style.display="none";c.style.display="none";$("hint").style.display="";return}
+ $("hint").style.display="none";
+ const d=dist(lat,lon,target.lat,target.lon),df=wrap(bearing(lat,lon,target.lat,target.lon)-h),W=innerWidth,Hh=innerHeight;
+ const x=(50+df/FOV*100)/100*W,y=Hh*(.42-Math.min(.08,200/Math.max(d,200)*.08));
+ const on=Math.abs(df)<HALF+4;
+ w.style.display=on?"block":"none";w.style.left=x+"px";w.style.top=y+"px";
+ const cd=c.querySelector(".cd");if(cd){cd.textContent=fmtD(d);c.querySelector(".cb").textContent=dirName(bearing(lat,lon,target.lat,target.lon));c.querySelector(".cw").textContent=walk(d)}
+ if(c.style.display!=="none"&&!docked){if(!on){c.style.display="none";return}const cw=214,rR=W-8-(x+26),rL=x-26-8;let l,tp;if(rR>=cw||rL>=cw){l=rR>=cw&&(rR>=rL||rL<cw)?x+26:x-26-cw;tp=Math.max(60,Math.min(Hh-c.offsetHeight-80,y-30))}else{l=Math.max(8,Math.min(W-cw-8,x-cw/2));tp=Math.min(y+30,Hh-c.offsetHeight-110)}c.style.left=l+"px";c.style.top=tp+"px"}
+}
+
+let reqN=0,toastT;
+const walk=m=>{const n=Math.round(m/80);return n<60?Math.max(1,n)+" min":Math.floor(n/60)+" h "+(n%60)+"m"};
+const I={dir:'<path d="M3 12 12 3l9 9-9 9z"/><path d="M9 15v-3.5h6M12.5 9l2.5 2.5-2.5 2.5"/>',save:'<path d="M6 3h12v18l-6-4.5L6 21z"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',wiki:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>'};
+const ic=n=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[n]+'</svg>';
+function toast(m){const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("show"),2200)}
+let savedMem={};
+function isSaved(t){try{return !!JSON.parse(localStorage.getItem("w-saved")||"{}")[t]}catch(e){return !!savedMem[t]}}
+function toggleSave(t){try{const o=JSON.parse(localStorage.getItem("w-saved")||"{}");if(o[t])delete o[t];else o[t]=1;localStorage.setItem("w-saved",JSON.stringify(o))}catch(e){savedMem[t]=!savedMem[t]}}
+// Drawn picture when there is no photo (offline or no image on Wikipedia)
+function art(p){
+ if(/Golden Gate Bridge/.test(p.t))return '<svg viewBox="0 0 390 160" preserveAspectRatio="xMidYMid slice"><rect width="390" height="160" fill="#f3c39b"/><rect y="118" width="390" height="42" fill="#2f5d73"/><rect x="96" y="10" width="14" height="112" fill="#c0392b"/><rect x="280" y="10" width="14" height="112" fill="#c0392b"/><path d="M0 70Q50 76 103 12Q195 120 287 12Q340 76 390 70" stroke="#c0392b" stroke-width="4" fill="none"/><rect y="96" width="390" height="8" fill="#a93226"/></svg>';
+ let h=0;for(const ch of p.t)h=(h*31+ch.charCodeAt(0))%360;
+ return '<svg viewBox="0 0 390 160" preserveAspectRatio="xMidYMid slice"><rect width="390" height="160" fill="hsl('+h+' 45% 72%)"/><circle cx="300" cy="44" r="22" fill="hsl('+h+' 70% 88%)"/><path d="M0 120L80 70L150 105L230 55L320 100L390 80V160H0Z" fill="hsl('+h+' 30% 40%)"/><path d="M0 140L110 112L210 132L390 110V160H0Z" fill="hsl('+h+' 30% 28%)"/></svg>';
+}
+function setTarget(p){
+ target=p;cand=null;candN=0;lost=0;docked=false;$("card").classList.remove("dock");
+ if(!p){$("card").style.display="none";$("w").setAttribute("aria-expanded","false");return}
+ if(dismissed!==p)openCard();else $("card").style.display="none";
+}
+async function openCard(){
+ const p=target;if(!p)return;const n=++reqN,c=$("card");
+ c.innerHTML='<h3>'+esc(p.t)+'</h3><div class="d">Loading…</div>';c.style.display="block";$("w").setAttribute("aria-expanded","true");
+ const s=await summary(p);if(n!==reqN||target!==p)return;
+ const dest=p.lat+","+p.lon,d=dist(lat,lon,p.lat,p.lon),br=bearing(lat,lon,p.lat,p.lon),sv=isSaved(p.t);
+ const acts=[["dir","Directions","pri","https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(dest)+"&travelmode=walking"],["save",sv?"Saved":"Save",sv?"on":"",""],["share","Share","",""],["wiki","Wikipedia","",s.url]];
+ c.innerHTML='<button class="x" aria-label="Close">×</button><div class="hero">'+(s.img?'<img src="'+esc(s.img)+'" alt="'+esc(s.title)+'">':art(p))+'</div><h3>'+esc(s.title)+'</h3><div class="d">'+esc(s.desc)+'</div><div class="chips"><div class="chip"><b class="cd">'+fmtD(d)+'</b>Away</div><div class="chip"><b class="cb">'+dirName(br)+'</b>Direction</div><div class="chip"><b class="cw">'+walk(d)+'</b>Walk</div></div><p>'+esc(s.text)+'</p><div class="acts">'+acts.map((a,i)=>a[3]?'<a class="act '+a[2]+'" target="_blank" rel="noopener" href="'+esc(a[3])+'"><i>'+ic(a[0])+'</i>'+a[1]+'</a>':'<button class="act '+a[2]+'" data-a="'+a[0]+'"><i>'+ic(a[0])+'</i>'+a[1]+'</button>').join("")+'</div><div class="src">Text and picture from Wikipedia (CC BY-SA). Position from GPS and compass.</div>';
+ const im=c.querySelector(".hero img");if(im)im.onerror=()=>{im.parentNode.innerHTML=art(p)};
+ c.querySelectorAll("button.act").forEach(b=>b.onclick=e=>{e.stopPropagation();if(b.dataset.a==="save"){toggleSave(p.t);toast(isSaved(p.t)?"Saved":"Removed from saved");openCard()}else{const u=s.url;try{navigator.clipboard.writeText(u).then(()=>toast("Link copied"),()=>toast(u))}catch(er){toast(u)}}});
+ c.querySelector(".x").onclick=e=>{e.stopPropagation();closeCard()};
+}
+function closeCard(){$("card").style.display="none";$("card").classList.remove("dock");docked=false;dismissed=target;$("w").setAttribute("aria-expanded","false")}
+
+$("w").onclick=e=>{e.stopPropagation();if($("card").style.display==="block")closeCard();else{dismissed=null;openCard()}};
+$("card").onclick=e=>{e.stopPropagation();if(e.target.closest("a,.x"))return;if(!docked){docked=true;$("card").classList.add("dock")}};
+$("stage").onclick=()=>{if($("card").style.display==="block"&&!itemsMode)closeCard()};
+$("nl").onclick=e=>{e.stopPropagation();demo?feedDemo(-5):offset-=5;stat()};
+$("nr").onclick=e=>{e.stopPropagation();demo?feedDemo(5):offset+=5;stat()};
+$("mode").onclick=e=>{e.stopPropagation();location.reload()};
+addEventListener("keydown",e=>{if(e.key==="Escape")closeCard();if(demo&&e.key==="ArrowLeft")feedDemo(-3);if(demo&&e.key==="ArrowRight")feedDemo(3)});
+
+// Demo: fixed spot at Crissy Field, drag or use arrows to turn
+let dh=DEMO.head;
+function feedDemo(d){dh=(dh+d+360)%360;head=dh;sx=Math.sin(dh*Math.PI/180);sy=Math.cos(dh*Math.PI/180)}
+function startDemo(note){
+ demo=true;$("start").style.display="none";$("fake").style.display="block";
+ lat=DEMO.lat;lon=DEMO.lon;acc=DEMO.acc;feedDemo(0);
+ $("nl").textContent="◀ Turn";$("nr").textContent="Turn ▶";$("mode").textContent=note?"Retry camera":"Use camera";
+ let px=null;const st=$("stage");
+ st.onpointerdown=e=>{px=e.clientX};st.onpointermove=e=>{if(px==null)return;feedDemo(-(e.clientX-px)*.15);px=e.clientX};st.onpointerup=st.onpointercancel=()=>{px=null};
+ $("hint").textContent=note||"Drag to turn. Try facing NW";
+ stat();setInterval(stat,1000);
+}
+
+$("demo").onclick=()=>startDemo();
+$("go").onclick=async()=>{
+ const err=$("err");err.textContent="";
+ try{if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function")await DeviceOrientationEvent.requestPermission()}catch(e){}
+ if(!navigator.mediaDevices?.getUserMedia||!navigator.geolocation){startDemo("This browser can't open the camera here, so this is the demo");return}
+ try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});const v=$("v");v.srcObject=s;v.style.display="block";await v.play().catch(()=>{})}
+ catch(e){startDemo("Camera blocked. Open this page over https on your phone. Showing the demo");return}
+ if("ondeviceorientationabsolute" in window)addEventListener("deviceorientationabsolute",onAbs);else addEventListener("deviceorientation",onIOS);
+ navigator.geolocation.watchPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;acc=p.coords.accuracy;stat()},e=>{$("hint").textContent="Location blocked: allow it in browser settings"},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+ $("start").style.display="none";stat();setInterval(stat,1000);
+ setTimeout(()=>{if(head==null)$("hint").textContent="No compass on this device"},4000);
+};
+// ---------- Items mode: barcode first, then image guess, then shop links ----------
+let itemsMode=false,zx=null,mnet=null,lastShot="",lastQ="",lastHow="";
+function setMode(items){
+ itemsMode=items;document.body.classList.toggle("items",items);
+ $("tp").classList.toggle("on",!items);$("ti").classList.toggle("on",items);$("tp").setAttribute("aria-selected",!items);$("ti").setAttribute("aria-selected",items);
+ $("card").style.display="none";$("card").classList.remove("dock");docked=false;target=null;
+ $("hint").style.display="";$("hint").textContent=items?"Center the item or its barcode, then tap Scan":"Point at a landmark";
+}
+$("tp").onclick=e=>{e.stopPropagation();setMode(false)};
+$("ti").onclick=e=>{e.stopPropagation();setMode(true)};
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function full(){const v=$("v");if(demo||!v.videoWidth)return null;const cv=document.createElement("canvas");const k=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));cv.width=v.videoWidth*k;cv.height=v.videoHeight*k;cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);return cv}
+function grab(){
+ const v=$("v"),cv=document.createElement("canvas");
+ if(demo||!v.videoWidth){cv.width=cv.height=480;const g=cv.getContext("2d");g.fillStyle="#e9e4da";g.fillRect(0,0,480,480);g.fillStyle="#2d6cdf";g.beginPath();g.moveTo(60,320);g.quadraticCurveTo(120,190,250,210);g.lineTo(330,150);g.quadraticCurveTo(420,170,430,300);g.lineTo(430,340);g.lineTo(60,340);g.fill();g.fillStyle="#fff";g.fillRect(60,330,370,28);return cv}
+ const W=v.videoWidth,Hh=v.videoHeight,side=Math.min(W,Hh)*.8;cv.width=cv.height=Math.min(720,side);
+ cv.getContext("2d").drawImage(v,(W-side)/2,(Hh-side)/2,side,side,0,0,cv.width,cv.height);return cv;
+}
+async function readBarcode(cv){
+ try{if("BarcodeDetector" in window){const r=await new BarcodeDetector().detect(cv);if(r[0])return r[0].rawValue}}catch(e){}
+ try{
+  if(!zx){await loadScript("https://unpkg.com/@zxing/library@0.23.0/umd/index.min.js");zx=new ZXing.MultiFormatReader();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx.setHints(h)}
+  const bm=new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)));return zx.decode(bm).getText();
+ }catch(e){return null}
+}
+async function guess(cv){
+ try{
+  if(!mnet){await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js");mnet=await mobilenet.load({version:2,alpha:1})}
+  const r=await mnet.classify(cv,3);return r[0]?r[0].className.split(",")[0]:null;
+ }catch(e){return null}
+}
+async function productName(code){
+ if(!/^\d{8,14}$/.test(code))return null;
+ try{const j=await (await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,brands")).json();if(j.status===1&&j.product?.product_name)return (j.product.brands?j.product.brands.split(",")[0]+" ":"")+j.product.product_name}catch(e){}
+ return null;
+}
+function itemCard(title,how,q){
+ lastQ=q;lastHow=how;const c=$("card");c.classList.add("dock");docked=true;c.style.display="block";
+ const u=encodeURIComponent(q);
+ const shops=[["Amazon","https://www.amazon.com/s?k="+u,"pri"],["Google Shopping","https://www.google.com/search?tbm=shop&q="+u,""],["Walmart","https://www.walmart.com/search?q="+u,""],["Target","https://www.target.com/s?searchTerm="+u,""],["eBay","https://www.ebay.com/sch/i.html?_nkw="+u,""]];
+ c.innerHTML='<button class="x" aria-label="Close">×</button><div class="hero"><img src="'+lastShot+'" alt="Your scan"></div><h3>'+esc(title)+'</h3><div class="d">'+esc(how)+'</div><form class="q" id="qf"><input id="qi" value="'+esc(q)+'" aria-label="Search words" autocomplete="off"><button>Update</button></form>'+(q?'':'<div class="src" style="display:block">Type a name above to see where to buy it.</div>')+'<div class="buy"'+(q?'':' hidden')+'><h4>Buy online</h4>'+shops.map(x=>'<a class="'+x[2]+'" target="_blank" rel="noopener" href="'+x[1]+'">Search '+x[0]+'<span>Opens '+x[0]+' ›</span></a>').join("")+'<h4>Near you</h4><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+" store near me")+'">Stores that may carry it<span>Google Maps ›</span></a></div><div class="src" style="display:block">Links open a search on each site. Prices and stock are on the shop\'s page.</div>';
+ c.querySelector(".x").onclick=e=>{e.stopPropagation();c.style.display="none";$("hint").style.display=""};
+ $("qf").onsubmit=e=>{e.preventDefault();const v=$("qi").value.trim();if(v)itemCard(v,"Your search",v)};
+}
+$("scan").onclick=async e=>{
+ e.stopPropagation();const b=$("scan");if(b.disabled)return;b.disabled=true;b.textContent="Scanning…";$("hint").style.display="none";
+ const cv=grab();lastShot=cv.toDataURL("image/jpeg",.8);
+ const c=$("card");c.classList.add("dock");docked=true;c.style.display="block";c.innerHTML='<div class="hero"><img src="'+lastShot+'" alt="Your scan"></div><h3>Looking…</h3><div class="d">Checking for a barcode, then the picture</div>';
+ try{
+  if(demo){await new Promise(r=>setTimeout(r,700));itemCard("Running shoe","Demo result · best guess from the picture, edit if wrong","running shoe");return}
+  const code=await readBarcode(full()||cv)||await readBarcode(cv);
+  if(code){const name=await productName(code);itemCard(name||"Barcode "+code,name?"Matched by barcode "+code:"Barcode found · searching by number",name||code);return}
+  const g=await guess(cv);
+  if(g)itemCard(g.charAt(0).toUpperCase()+g.slice(1),"Best guess from the picture · edit if wrong",g);
+  else itemCard("Not sure what this is","Type what it is to search for it","");
+ }finally{b.disabled=false;b.textContent="Scan item"}
+};
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
