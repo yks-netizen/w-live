@@ -341,10 +341,10 @@ async function photoInfo(L,n,k){
 async function shopInfo(L,n){
  const k=key();if(!k||!L.idd||L.shop)return;
  if(!L.official)photoInfo(L,n,k);
- const prompt="Product: "+L.idd.name+". Using web search: (1) find its current price at up to 3 big US stores, the brand's own store first if it sells it, then Amazon, then one more, each with the product page URL; (2) find its average customer rating and the number of ratings at one big store, and write one sentence of at most 18 words on what reviewers like and dislike. Reply with JSON only: {\"prices\":[{\"store\":\"store name only\",\"price\":\"$0\",\"url\":\"\"}],\"rating\":\"4.6\",\"reviews\":\"12,431 on Amazon\",\"summary\":\"\"}. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
+ const prompt="Product: "+L.idd.name+". Using web search: (1) find its current price at up to 3 big US stores, the brand's own store first if it sells it, then Amazon, then one more, each with the product page URL; (2) find its average customer rating and the number of ratings at one big store, and write one sentence of at most 18 words on what reviewers like and dislike. Reply with JSON only: {\"prices\":[{\"store\":\"store name only\",\"price\":\"$0\",\"url\":\"\"}],\"rating\":\"4.6\",\"reviews\":\"12,431 on Amazon\",\"summary\":\"\",\"brand\":\"brand name\",\"store_domain\":\"the brand's official online store domain, or empty\"}. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
  try{
   const j=await claude(k,{model:"claude-haiku-5-5",max_tokens:1500,tools:[{type:"web_search_20250305",name:"web_search",max_uses:2}],messages:[{role:"user",content:prompt}]});
-  const o=pj(txtOf(j));if(!o)throw new Error("no price data in the reply");
+  const o=pj(txtOf(j));if(!o)throw new Error("no price data in the reply");if(o.store_domain&&L.idd&&!L.idd.dom)L.idd.dom=String(o.store_domain);if(o.brand&&L.idd&&!L.idd.brand)L.idd.brand=String(o.brand).slice(0,20);
   L.shop={prices:(Array.isArray(o.prices)?o.prices:[]).filter(p=>p&&p.store&&p.price).slice(0,4),rating:String(o.rating||""),reviews:String(o.reviews||""),summary:String(o.summary||""),src:srcOf(j.content||[]).slice(0,3)};
   L.shopState="done";redrawL(L,n);logPut(L);
  }catch(e){L.shopState="fail";L.shopErr=String(e.message||e);redrawL(L,n)}
@@ -423,43 +423,61 @@ function motionTick(){
  prevSig=s;placeScan();
  if(!key()||scanning||(openLab&&docked))return;
  const since=performance.now()-lastScan,far=!Oscan||Math.abs(O.x-Oscan.x)>W*.35||Math.abs(O.y-Oscan.y)>H*.3;
- if(far&&since>2500&&(steadyMs>=300||since>6000))sceneScan();
+ if(far&&since>1500&&(steadyMs>=200||since>3000))sceneScan();
 }
+// Streamed reply: calls onText with the text so far as Claude writes it
+async function claudeStream(k,body,onText){
+ const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":k,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({...body,stream:true})});
+ if(!r.ok){let m=String(r.status);try{const e=await r.json();m=e.error?.message||m}catch(x){}throw new Error(m)}
+ const rd=r.body.getReader(),dec=new TextDecoder();let buf="",text="",stop="";
+ for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let n;
+  while((n=buf.indexOf("\n"))>=0){const line=buf.slice(0,n).trim();buf=buf.slice(n+1);if(!line.startsWith("data:"))continue;let ev;try{ev=JSON.parse(line.slice(5))}catch(x){continue}
+   if(ev.type==="content_block_delta"&&ev.delta&&ev.delta.type==="text_delta"){text+=ev.delta.text;onText(text)}
+   else if(ev.type==="message_delta"&&ev.delta&&ev.delta.stop_reason)stop=ev.delta.stop_reason;
+   else if(ev.type==="error")throw new Error(ev.error?.message||"stream error")}}
+ return {text,stop};
+}
+// Pull each finished item object out of the "items" list as soon as its closing brace arrives
+function itemsFrom(t,from){const a=t.indexOf('"items"');if(a<0)return {objs:[],next:from};let p=Math.max(from,t.indexOf("[",a)+1);const objs=[];
+ for(;;){const i=t.indexOf("{",p);if(i<0)break;let d=0,q=false,x=false,end=-1;for(let k=i;k<t.length;k++){const c=t[k];if(q){if(x)x=false;else if(c==="\\")x=true;else if(c==='"')q=false;continue}if(c==='"')q=true;else if(c==="{")d++;else if(c==="}"){d--;if(d===0){end=k;break}}}
+  if(end<0)break;try{objs.push(JSON.parse(t.slice(i,end+1)))}catch(e){}p=end+1}
+ return {objs,next:p}}
 async function sceneScan(){
  scanning=looking=true;lastScan=performance.now();stat();
  const Ocap={x:O.x,y:O.y},ep=epoch;
- const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,1400/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
+ const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,1100/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
  const known=logNear().map(x=>x.name).slice(0,20);
- const prompt="This is what a phone camera sees right now. List every distinct product a shopper might want to identify, up to 10, most noticeable first: electronics and accessories, packaged food and drinks, books, flashcards and study materials, cosmetics, household goods and so on, including small or partly hidden ones. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents, cash, and plain background like walls, cables and furniture surfaces. For each, give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design (for example a curved monitor's stand and bezel, or a watch's case and band). "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"First describe to yourself, in at most 80 words, everything you see: read out any visible text, logos, labels and model numbers, and note shapes, colors and materials. Then use that description together with the image to identify each product. Reply with JSON only: {\"scene\":\"your description\",\"items\":[{\"name\":\"brand and model\",\"brand\":\"\",\"store_domain\":\"brand's official store domain or empty\",\"query\":\"Amazon search words\",\"confidence\":\"high|medium|low\",\"note\":\"what tells you, one short sentence\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
- try{
-  const j=await claude(key(),{model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:cv.toDataURL("image/jpeg",.82).split(",")[1]}},{type:"text",text:prompt}]}]});
-  const t=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(""),o=pj(t)||{};
-  if(!o.items&&j.stop_reason==="max_tokens")throw new Error("reply was cut off");
-  if(!Array.isArray(o.items))throw new Error("no product list in the reply");
-  lastScene=String(o.scene||"");
-  if(ep!==epoch){lastScan=-1e9;throw new Error("camera moved too fast to place labels; looking again")}
-  const W=innerWidth,H=innerHeight,seen=new Set(),fresh=[];
-  for(const it of o.items.slice(0,10)){
-   if(!it||!it.name||!Array.isArray(it.box)||it.box.length!==4)continue;
-   const b=it.box.map(x=>Math.max(0,Math.min(1000,Number(x)||0))),y0=Math.min(b[0],b[2]),y1=Math.max(b[0],b[2]),x0=Math.min(b[1],b[3]),x1=Math.max(b[1],b[3]);
-   const name=String(it.name).slice(0,80),sx=(x0+x1)/2000*W,sy=Math.max(60,Math.min(H-30,(y0+(y1-y0)*.35)/1000*H));
-   let L=scanLabs.find(q=>q.ep===ep&&q.idd&&q.idd.name.toLowerCase()===name.toLowerCase()&&!seen.has(q));
-   if(!L){
-    L=makeLab("scan",name.slice(0,60));labs.set(L.id,L);scanLabs.push(L);L.ep=ep;fresh.push(L);
-    L.idd={name,how:(it.confidence==="low"?"Best guess · check the listing. ":"")+String(it.note||"Spotted by Claude in your camera view"),q:String(it.query||it.name).slice(0,80),brand:String(it.brand||""),dom:String(it.store_domain||"")};
-    const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
-    if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
-    const lg=logFind(name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true}}
-   }
-   L.wx=sx-Ocap.x;L.wy=sy-Ocap.y;seen.add(L);
+ const prompt="This is what a phone camera sees right now. Name every distinct product in view that a shopper might want, up to 12, most noticeable first: electronics and accessories, packaged food and drinks, books and study materials, cosmetics, household goods, including small or partly hidden ones. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents and cash. Give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design. "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"First describe in at most 30 words what you see, reading any visible text and logos; then list the items. Reply with JSON only, in this order: {\"scene\":\"\",\"items\":[{\"name\":\"brand and model\",\"short\":\"2 or 3 word label\",\"c\":\"h|m|l\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
+ const W=innerWidth,H=innerHeight,seen=new Set(),placed=[];let next=0;
+ const add=it=>{
+  if(ep!==epoch||!it||!it.name||!Array.isArray(it.box)||it.box.length!==4||seen.size>=12)return;
+  const b=it.box.map(x=>Math.max(0,Math.min(1000,Number(x)||0))),y0=Math.min(b[0],b[2]),y1=Math.max(b[0],b[2]),x0=Math.min(b[1],b[3]),x1=Math.max(b[1],b[3]);
+  const name=String(it.name).slice(0,80),short=String(it.short||it.name).slice(0,28),sx=(x0+x1)/2000*W,sy=Math.max(60,Math.min(H-30,(y0+(y1-y0)*.35)/1000*H));
+  let L=scanLabs.find(q=>q.ep===ep&&q.idd&&q.idd.name.toLowerCase()===name.toLowerCase()&&!seen.has(q));
+  if(!L){
+   L=makeLab("scan",short);labs.set(L.id,L);scanLabs.push(L);L.ep=ep;
+   L.idd={name,how:it.c==="l"?"Best guess · check the listing":"Spotted by Claude in your camera view",q:name,brand:"",dom:""};
+   const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
+   if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
+   const lg=logFind(name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true}if(lg.dom)L.idd.dom=lg.dom}
   }
+  L.wx=sx-Ocap.x;L.wy=sy-Ocap.y;seen.add(L);
+  // nudge down so it doesn't sit on top of a label placed earlier in this scan
+  const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,sx))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.wy)<30&&x<p.x+p.w&&p.x<x+w);g++)L.wy+=30;placed.push({x,y:L.wy,w});
+  placeScan();stat();
+  // start price lookups for the first few right away, while the scan is still coming in
+  if(seen.size<=3&&!L.shop&&L.shopState!=="loading"){L.shopState="loading";shopInfo(L,-1)}
+ };
+ try{
+  const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:2000,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:cv.toDataURL("image/jpeg",.8).split(",")[1]}},{type:"text",text:prompt}]}]},t=>{
+   if(ep!==epoch)return;const sc=t.match(/"scene"\s*:\s*"((?:[^"\\]|\\.)*)"/);if(sc)lastScene=sc[1];
+   const g=itemsFrom(t,next);next=g.next;g.objs.forEach(add)});
+  if(ep!==epoch){lastScan=-1e9;throw new Error("camera moved too fast to place labels; looking again")}
+  if(!seen.size&&res.stop==="max_tokens")throw new Error("reply was cut off");
   // keep labels for things out of this shot; drop ones that were in the shot but Claude no longer sees
   for(const L of scanLabs.slice()){if(openLab===L||seen.has(L))continue;const x=L.wx+Ocap.x,y=L.wy+Ocap.y;if(L.ep!==ep||(x>0&&x<W&&y>0&&y<H)){dropLab(L);scanLabs=scanLabs.filter(q=>q!==L)}}
-  // spread out labels that would overlap
-  const placed=[];for(const L of [...seen].sort((p,q)=>p.wy-q.wy)){const w=L.el.offsetWidth||120,x=Math.max(16,Math.min(W-w+6,L.wx+Ocap.x))-14;for(let g=0;g<8&&placed.some(p=>Math.abs(p.y-L.wy)<30&&x<p.x+p.w&&p.x<x+w);g++)L.wy+=32;placed.push({x,y:L.wy,w})}
   Oscan=Ocap;placeScan();
   if(!seen.size)toast("Claude didn't spot products here. Move closer and tap to retry");
-  [...seen].filter(L=>!L.shop&&L.shopState!=="loading").slice(0,3).forEach((L,i)=>{L.shopState="loading";setTimeout(()=>shopInfo(L,-1),i*400)});
  }catch(e){const m=String(e.message||e);lastScene="Last look failed: "+m;toast("Claude couldn't look: "+m.slice(0,70))}
  scanning=looking=false;stat();
 }
