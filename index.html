@@ -313,7 +313,7 @@ function place(c,L){
 }
 async function openCard(L){
  const c=$("card"),n=++reqN;openLab=L;docked=false;c.classList.remove("dock");c.style.display="block";
- if(L.kind==="scan"){if(L.nat){natureCard(L,n);return}itemCard(L,L.idd.name,L.idd.how,L.idd.q);place(c,L);if(!L.shop&&L.shopState!=="loading"){shopInfo(L,n);redrawL(L,n)}else if(!L.official)photoFind(L,n);return}
+ if(L.kind==="scan"){if(L.nat){natureCard(L,n);return}itemCard(L,L.idd.name,L.idd.how,L.idd.q);place(c,L);if(!L.shop&&!L.shopBusy){L.shopState="loading";if(!L.verifying){if(!L.checked&&key())startNow(L);else shopInfo(L,n)}redrawL(L,n)}else if(!L.official)photoFind(L,n);return}
  if(L.kind==="item"){if(L.idd){itemCard(L,L.idd.name,L.idd.how,L.idd.q);if(!L.shop&&L.shopState!=="loading")shopInfo(L,n);else if(!L.official)photoFind(L,n)}else{itemCard(L,L.name,key()?"Finding the exact model…":"Spotted on your phone",L.name,crop(L));scanCode(L,n);identify(L,n)}place(c,L);return}
  const p=L.p;c.innerHTML='<h3>'+esc(p.t)+'</h3><div class="d">Loading…</div>';place(c,L);
  const s=await summary(p);if(n!==reqN)return;
@@ -336,7 +336,7 @@ function buyRows(L,sh,st,shops,plink){
 function itemCard(L,title,how,q,img){
  const c=$("card"),u=encodeURIComponent(q);L.q=q;L.title=title;L.how=how;if(img)L.img=img;
  const id=L.idd&&L.idd.name===title?L.idd:null,sh=id?L.shop:null,host=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}},plink=p=>okUrl(p.url)?p.url:"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(L.idd.q+" "+p.store),info=id?(L.shopState==="loading"?(sh&&sh.prices.length?'':'<div class="pr"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>')+'<div class="ld">'+(sh&&sh.prices.length?'Finding more prices…':'Finding prices…')+'</div>':"")+(L.shopState==="fail"?'<div class="ld">Couldn\'t get prices: '+esc(String(L.shopErr||"").slice(0,90))+'</div>':"")+(sh?(sh.prices.length?'<div class="pr">'+sh.prices.map(p=>'<a class="'+(sh.prices.length>1&&pnum(p)===Math.min(...sh.prices.map(pnum))?'best':'')+'" target="_blank" rel="noopener" href="'+esc(plink(p))+'"><span>'+esc(p.store)+'</span><b>'+esc(p.price)+'</b></a>').join("")+'</div>':"")+(sh.rating?'<div class="rt"><b>★ '+esc(sh.rating)+'</b> '+esc(sh.reviews.split(/[(;]/)[0].trim())+'</div>':"")+(sh.summary?'<p class="rv">'+esc(sh.summary)+'</p>':"")+(sh.src.length?'<div class="srcs">From the web, may have changed: '+sh.src.map(s=>'<a target="_blank" rel="noopener" href="'+esc(s.url)+'">'+esc(host(s.url))+'</a>').join(", ")+'</div>':""):""):"",
- st=id?storeLink(id):null,pic=id&&L.pimg?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
+ st=id?storeLink(id):null,pic=id?L.pimg:L.img,near="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q+" store near me");
  const shops=[["Amazon","https://www.amazon.com/s?k="+u],["Google Shopping","https://www.google.com/search?tbm=shop&q="+u],["Walmart","https://www.walmart.com/search?q="+u],["Target","https://www.target.com/s?searchTerm="+u],["eBay","https://www.ebay.com/sch/i.html?_nkw="+u]];
  c.innerHTML='<button class="x" aria-label="Close">×</button>'+(id&&!L.pimg&&L.photoState==="loading"?'<div class="hero ph"></div>':pic?'<div class="hero"><img '+(id&&L.pimg?'class="pp" ':'')+'src="'+esc(pic)+'" alt="">'+(id?'<em class="pc">'+(L.pimg?(L.official?'Official photo':'Product photo'):'Your camera')+'</em>':'')+'</div>':'')+'<h3>'+esc(title)+'</h3>'+(id?info+'<div class="d more">'+esc(how)+'</div>':'<div class="d">'+esc(how)+'</div>')+(key()||id?'':'<button class="fx" id="fx">Find the exact model</button>')+'<div class="acts">'+act("cart","Amazon",shops[0][1],"pri")+(st?act("bag",st.name,st.url):act("tag","Compare",shops[1][1]))+(st?act("tag","Compare",shops[1][1]):act("pin","Nearby",near))+act("share","Share")+'</div><div class="more">'+(key()?'':'<div class="keyb"><b>Get the exact brand and model</b><span>Paste a Claude API key once. It stays on this phone.</span><form id="kf"><input id="ki" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Claude API key"><button>Save</button></form></div>')+'<div class="buy"><h4>Buy online</h4>'+buyRows(L,sh,st,shops,plink)+'<h4>Near you</h4><a target="_blank" rel="noopener" href="'+near+'">Stores near you<span>Google Maps ›</span></a></div><div class="src">Prices come from the web and may have changed.'+(key()?' <button class="fk" id="fk">Forget AI key</button>':'')+'</div></div>';
  wire(c,shops[0][1]);
@@ -390,17 +390,17 @@ async function brandPhoto(L,n,page){
 }
 // Prices: three small lookups side by side (brand store and Amazon, other big stores, reviews) so rows fill in as each one lands
 async function shopInfo(L,n){
- const k=key();if(!k||!L.idd||(L.shop&&L.shopState!=="fail"))return;
- L.shopState="loading";L.shop=null;photoFind(L,n);
+ const k=key();if(!k||!L.idd||L.shopBusy||(L.shop&&L.shopState!=="fail"))return;
+ L.shopState="loading";L.shop=null;L.shopBusy=true;L.shopDone=new Promise(r=>L.shopRes=r);photoFind(L,n);
  const nm=L.idd.name,sh={prices:[],rating:"",reviews:"",summary:"",src:[]},errs=[];let left=3;
  const P='"prices":[{"store":"store name only","price":"$0","url":"product page URL"}]',J=" Reply with JSON only. Use empty strings for anything you couldn't find. Never guess prices, ratings or links.";
  const addP=o=>(Array.isArray(o.prices)?o.prices:[]).forEach(p=>{if(p&&p.store&&p.price&&sh.prices.length<6&&!sh.prices.some(x=>String(x.store).toLowerCase()===String(p.store).toLowerCase()))sh.prices.push({store:String(p.store).slice(0,30),price:String(p.price).slice(0,14),url:String(p.url||"")})});
  const part=(ask,f)=>claude(k,{model:"claude-haiku-5-5",max_tokens:1000,output_config:{effort:"low"},tools:[{type:"web_search_20250305",name:"web_search",max_uses:1}],messages:[{role:"user",content:"Product: "+nm+". "+ask+J}]})
   .then(j=>{const o=pj(txtOf(j));if(!o)throw new Error("no data in the reply");f(o);srcOf(j.content||[]).forEach(s=>{if(sh.src.length<3&&!sh.src.some(x=>x.url===s.url))sh.src.push(s)});if(sh.prices.length||sh.rating)L.shop=sh;if(sh.prices.length)tapT(L,"Tap to first price");redrawL(L,n)})
   .catch(e=>errs.push(String(e.message||e)))
-  .finally(()=>{if(--left)return;L.shop=sh;L.shopState=(sh.prices.length||sh.rating||!errs.length)?"done":"fail";tapT(L,"Tap to all prices",sh.prices.length+" prices");L.shopErr=errs[0]||"";redrawL(L,n);logPut(L)});
- part("With one web search, find its current price on the brand's own online store and on Amazon. Give {"+P+',"brand":"brand name","store_domain":"the brand\'s official online store domain","page":"URL of this product\'s page on the brand\'s own site"}.',o=>{addP(o);if(o.store_domain&&L.idd&&!L.idd.dom)L.idd.dom=String(o.store_domain);if(o.brand&&L.idd&&!L.idd.brand)L.idd.brand=String(o.brand).slice(0,20);if(okUrl(o.page))brandPhoto(L,n,o.page)});
- part("With one web search, find its current price at Best Buy, Walmart and Target (eBay if none of those sell it). Give {"+P+"}.",addP);
+  .finally(()=>{if(--left)return;L.shopBusy=false;if(L.shopRes)L.shopRes();L.shop=sh;L.shopState=(sh.prices.length||sh.rating||!errs.length)?"done":"fail";tapT(L,"Tap to all prices",sh.prices.length+" prices");L.shopErr=errs[0]||"";redrawL(L,n);logPut(L)});
+ part("With one web search, find its current price on the brand's own online store and on Amazon. Give {"+P+',"brand":"brand name","store_domain":"the brand\'s official online store domain","page":"URL of this product\'s page on the brand\'s own site"}.',o=>{addP(o);if(o.store_domain&&L.idd&&!L.idd.dom)L.idd.dom=String(o.store_domain);if(o.brand&&L.idd&&!L.idd.brand)L.idd.brand=String(o.brand).slice(0,20);if(okUrl(o.page))brandPhoto(L,n,o.page);storePhotos(L,n,o.prices)});
+ part("With one web search, find its current price at Best Buy, Walmart and Target (eBay if none of those sell it). Give {"+P+"}.",o=>{addP(o);storePhotos(L,n,o.prices)});
  part('With one web search, find its average customer rating and number of ratings at one big store, and write one sentence of at most 18 words on what reviewers like and dislike. Give {"rating":"4.6","reviews":"12,431 on Amazon","summary":""}.',o=>{sh.rating=String(o.rating||"");sh.reviews=String(o.reviews||"");sh.summary=String(o.summary||"")});
 }
 function storeLink(id){const d=String(id.dom||"").toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"");if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))return null;const nm=(id.brand||d.split(".")[0]).slice(0,14);if(d==="apple.com")return {name:nm,url:"https://www.apple.com/us/search/"+encodeURIComponent(id.q)+"?src=globalnav"};return {name:nm,url:"https://www.google.com/search?q="+encodeURIComponent(id.q+" site:"+d)}}
@@ -503,6 +503,7 @@ async function sceneScan(){
  scanning=looking=true;lastScan=warmT=performance.now();stat();const tS=performance.now();
  const Ocap={x:O.x,y:O.y},ep=epoch;
  const v=$("v"),r=view(v),cv=document.createElement("canvas"),k=Math.min(1,896/Math.max(r.sw,r.sh));cv.width=r.sw*k;cv.height=r.sh*k;cv.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
+ const fc=document.createElement("canvas"),fk=Math.min(1,1600/Math.max(r.sw,r.sh));fc.width=r.sw*fk;fc.height=r.sh*fk;fc.getContext("2d").drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,fc.width,fc.height);
  const img64=cv.toDataURL("image/jpeg",.72).split(",")[1],kb=Math.round(img64.length*.75/1024);
  const known=logNear().map(x=>x.name).slice(0,20);
  const prompt="This is what a phone camera sees right now. Name every distinct thing in view worth looking up, up to 12, the ones nearest the center first: products a shopper might want (electronics and accessories, packaged food and drinks, books and study materials, cosmetics, household goods, including small or partly hidden ones), and plants, flowers, trees and animals by species. Read brand names and titles printed on packaging, even when small or at an angle. Skip people, faces, what is shown on screens, prescription labels, personal documents and cash. Give the most specific brand and model or product name you can deduce from logos, text, packaging, shape and design. "+(known.length?"Things logged here before (reuse these exact names if you see them): "+known.join("; ")+". ":"")+"Reply with JSON only, no other text: {\"items\":[{\"name\":\"brand and model, or common name (species) for a plant or animal\",\"short\":\"2 or 3 word label\",\"t\":\"p for a product, n for a plant or animal\",\"c\":\"h|m|l\",\"box\":[ymin,xmin,ymax,xmax]}]} with box in 0-1000 coordinates of this image.";
@@ -515,8 +516,8 @@ async function sceneScan(){
   if(!L){
    L=makeLab("scan",short);labs.set(L.id,L);scanLabs.push(L);L.ep=ep;
    L.idd={name,how:it.c==="l"?"Best guess · check the listing":"Spotted by Claude in your camera view",q:name,brand:"",dom:""};L.nat=it.t==="n";
-   const cx=x0/1000*cv.width,cy=y0/1000*cv.height,cw=(x1-x0)/1000*cv.width,ch=(y1-y0)/1000*cv.height;
-   if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,600/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(cv,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.8)}
+   const pw=(x1-x0)*.12,ph=(y1-y0)*.12,X0=Math.max(0,x0-pw),Y0=Math.max(0,y0-ph),X1=Math.min(1000,x1+pw),Y1=Math.min(1000,y1+ph),cx=X0/1000*fc.width,cy=Y0/1000*fc.height,cw=(X1-X0)/1000*fc.width,ch=(Y1-Y0)/1000*fc.height;
+   if(cw>8&&ch>8){const c2=document.createElement("canvas"),kk=Math.min(2,640/Math.max(cw,ch));c2.width=cw*kk;c2.height=ch*kk;c2.getContext("2d").drawImage(fc,cx,cy,cw,ch,0,0,c2.width,c2.height);L.img=c2.toDataURL("image/jpeg",.85)}
    const lg=logFind(name);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true;L.prank=5}if(lg.dom)L.idd.dom=lg.dom}
   }
   L.wx=sx-Ocap.x;L.wy=sy-Ocap.y;seen.add(L);lastScene=[...seen].map(q=>q.idd.name).join("; ");
@@ -525,7 +526,7 @@ async function sceneScan(){
   placeScan();stat();
   if(seen.size===1)tm("Scan to first label",performance.now()-tS,kb+" KB upload");
   // start price lookups for the first few right away, while the scan is still coming in
-  if(seen.size<=3&&!L.nat&&!L.shop&&L.shopState!=="loading"){L.shopState="loading";shopInfo(L,-1)}
+  if(!L.nat&&!L.shop)enqueue(L)
  };
  try{
   const res=await claudeStream(key(),{model:"claude-haiku-5-5",max_tokens:1200,thinking:{type:"disabled"},messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img64}},{type:"text",text:prompt}]}]},t=>{
@@ -588,9 +589,47 @@ async function natureCard(L,n){
 }
 
 // ---------- New version on GitHub: reload once so the phone never keeps running an old copy ----------
-const BUILD="b16";
+const BUILD="b17";
 async function checkUpdate(){try{const t=await (await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"})).text(),m=t.match(/const BUILD="([^"]+)"/);if(m&&m[1]!==BUILD&&!openLab)location.replace(location.pathname+"?v="+m[1])}catch(e){}}
 setTimeout(checkUpdate,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
+
+// ---------- Background lookups for every item: a close-up check of the exact model, then prices and photo, ready before the tap ----------
+const pq=[];let pqRun=0,pqTimes=[];
+function enqueue(L){if(L.queued||L.nat||L.shop||L.shopBusy)return;L.queued=1;pq.push(L);pump()}
+function startNow(L){const i=pq.indexOf(L);if(i>=0)pq.splice(i,1);pqRun++;pqTimes.push(performance.now());prefetch(L).finally(()=>{pqRun--;pump()})}
+function pump(){
+ pqTimes=pqTimes.filter(t=>performance.now()-t<60000);
+ while(pq.length&&pqRun<2&&pqTimes.length<12){const L=pq[0];if(!labs.has(L.id)){pq.shift();continue}startNow(L)}
+ if(pq.length&&pqTimes.length>=12)setTimeout(pump,5000);
+}
+async function prefetch(L){await verify(L);if(!L.shop&&!L.shopBusy)shopInfo(L,reqN);await (L.shopDone||0)}
+// Second look: a sharp close-up of just this item, so the brand and model are read from its own logo and text
+async function verify(L){
+ const k=key();if(!k||!L.img||L.checked||!L.idd)return;L.checked=1;L.verifying=true;const old=L.idd.name,t0=performance.now();
+ try{
+  const res=await claudeStream(k,{model:"claude-sonnet-5-5",max_tokens:250,thinking:{type:"disabled"},messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:L.img.split(",")[1]}},{type:"text",text:"Close-up from a phone camera. A quick first look called it: "+old+". Read every logo, brand name and printed word on it, and judge by its shape and design. What exact product is this, brand and model as sold? Correct the first look if it is wrong. Reply with JSON only: {\"name\":\"brand and model\",\"short\":\"2 or 3 word label\",\"confidence\":\"high|medium|low\",\"query\":\"best shopping search words\",\"brand\":\"brand\",\"store_domain\":\"the brand's official online store domain, or empty\"}. Never identify people."}]}]},()=>{});
+  const o=pj(res.text);
+  if(o&&o.name){
+   const nm=String(o.name).slice(0,80),changed=nm.toLowerCase()!==old.toLowerCase();
+   Object.assign(L.idd,{name:nm,q:String(o.query||nm),brand:String(o.brand||L.idd.brand||"").slice(0,20),dom:String(o.store_domain||L.idd.dom||"")});
+   L.idd.how=o.confidence==="low"?"Best guess · check the listing":changed?"Checked close up (first look said "+old+")":"Checked close up";
+   if(changed){const sh=String(o.short||nm).slice(0,28);L.el.querySelector("span").textContent=sh;L.w=0;const lg=logFind(nm);if(lg){if(lg.shop){L.shop=lg.shop;L.shopState="done"}if(lg.pimg){L.pimg=lg.pimg;L.official=true;L.prank=5}}}
+   tm("Close-up check",performance.now()-t0,changed?"changed: "+old+" → "+nm:"same");
+  }
+ }catch(e){}
+ L.verifying=false;redrawL(L,reqN);
+}
+// Store pictures derived from the product links the price lookup found
+function storePhotos(L,n,ps){
+ if(L.official)return;
+ for(const p of ps||[]){const u=String(p&&p.url||"");
+  let m=u.match(/amazon\.[a-z.]+\/(?:[^?#]*\/)?(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
+  if(m){const a=m[1].toUpperCase();tryFirst(L,n,["https://m.media-amazon.com/images/P/"+a+".01._SCLZZZZZZZ_.jpg","https://images-na.ssl-images-amazon.com/images/P/"+a+".01.LZZZZZZZ.jpg"])}
+  m=u.match(/bestbuy\.com\/[^?#]*?(\d{7})\.p/)||u.match(/bestbuy\.com\/.*[?&]skuId=(\d{7})/);
+  if(m){const s=m[1];tryFirst(L,n,["https://pisces.bbystatic.com/image2/BestBuy_US/images/products/"+s.slice(0,4)+"/"+s+"_sd.jpg"])}
+ }
+}
+async function tryFirst(L,n,us){for(const u of us){if(L.official)return;if(await tryImg(u,250)){setPhoto(L,n,u,4,true);return}}}
 
 // ---------- Timing log: each step timed on this phone; long-press the status pill to see typical and slowest times ----------
 const SID=Math.random().toString(36).slice(2,7),tmSeen={};
@@ -598,7 +637,7 @@ function tmNet(){try{return localStorage.getItem("w-net")||"Wi-Fi"}catch(e){retu
 function tm(m,ms,x){try{const a=JSON.parse(localStorage.getItem("w-times")||"[]");a.push({m,ms:Math.round(ms),net:tmNet(),s:SID,t:Date.now(),x:String(x||"").slice(0,60)});localStorage.setItem("w-times",JSON.stringify(a.slice(-600)))}catch(e){}}
 function tmOnce(m,ms,x){if(!tmSeen[m]){tmSeen[m]=1;tm(m,ms,x)}}
 function tapT(L,m,x){if(L.tapT&&L.tm&&!L.tm[m]){L.tm[m]=1;tm(m,performance.now()-L.tapT,x)}}
-const TM_STEPS=["Open to camera","Open to detector ready","Open to first label","Scan to first label","Scan to all labels","Tap to card shell","Tap to cached card","Tap to name","Tap to first price","Tap to all prices","Tap to photo","Instant label from log"];
+const TM_STEPS=["Open to camera","Open to detector ready","Open to first label","Scan to first label","Scan to all labels","Tap to card shell","Tap to cached card","Tap to name","Tap to first price","Tap to all prices","Tap to photo","Close-up check","Instant label from log"];
 function pct(a,p){const s=a.slice().sort((x,y)=>x-y);return s[Math.max(0,Math.ceil(p*s.length)-1)]}
 function fmt(ms){return ms<1000?ms+" ms":(ms/1000).toFixed(ms<10000?2:1)+" s"}
 function timingPanel(){
